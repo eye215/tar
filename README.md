@@ -21,7 +21,7 @@ npm run dev
 ## 배포 (Cloudflare Workers + Supabase)
 
 1. Supabase 프로젝트를 만들고 Authentication에서 **공개 가입을 끈 뒤** 본인 계정 하나만 추가합니다.
-2. Connect 화면의 Transaction pooler 주소로 스키마와 카드 78장을 넣습니다: `DATABASE_URL='...' npm run migrate`
+2. GitHub 연동에서 이 저장소를 고르고 **Deploy to production**을 켭니다. `main`에 올릴 때마다 `supabase/migrations`가 적용됩니다. 직접 넣으려면 Connect 화면의 Transaction pooler 주소로 `DATABASE_URL='...' npm run migrate`
 3. `npx wrangler login`
 4. 비밀 값을 등록합니다: `npx wrangler secret put 이름`
    - `DATABASE_URL`, `OWNER_EMAIL`, `SESSION_SECRET`(`openssl rand -hex 32`), `SUPABASE_URL`, `SUPABASE_ANON_KEY`
@@ -47,7 +47,7 @@ npm run dev
 | `server/app.ts` | API 전체. `node.ts`(내 컴퓨터)와 `worker.ts`(Cloudflare)가 같은 코드를 실행 |
 | `server/rng.ts` | 거절 표본추출 + Fisher–Yates |
 | `server/planner.ts`, `interpreter.ts` | 규칙 기반 배열 선택과 기본 해석 |
-| `migrations/` | Postgres 스키마와 접근 차단 정책 |
+| `supabase/migrations/` | Postgres 스키마와 접근 차단 정책 |
 | `web/` | React 화면 |
 | `docs/` | 기획 원문과 [QA 결과](docs/QA_RESULT.md) |
 

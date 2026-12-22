@@ -14,6 +14,10 @@ afterAll(() => db.close())
 const CARD_ID = /(major|wands|cups|swords|pentacles)_\d\d/
 const slotsOf = (deck: string) => db.query('select slot, card_id, orientation from deck_slots where deck_id = $1 order by slot', [deck])
 
+it('DB의 카드 78장이 seed와 같다', async () => {
+  const rows = await db.query('select id, name_ko, meanings from cards order by id')
+  expect(rows).toEqual([...CARDS].sort((a, b) => (a.id < b.id ? -1 : 1)).map(c => ({ id: c.id, name_ko: c.name_ko, meanings: { upright: c.upright, reversed: c.reversed, symbol: c.symbol } })))
+})
 describe('Q21 인증', () => {
   it('미인증 401, 다른 사용자 403, 변조 쿠키 401', async () => {
     const a = await client(db, {}, false)

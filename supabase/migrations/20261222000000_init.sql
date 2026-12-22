@@ -1,4 +1,14 @@
 -- 별냥이 점술소 초기 스키마 (Postgres 15+ / Supabase / PGlite 공용)
+-- 안전장치: 다른 앱의 테이블과 이름이 겹치면 아무것도 만들지 않고 멈춘다.
+do $$
+declare clash text;
+begin
+  if to_regclass('public.deck_slots') is null then
+    select string_agg(tablename, ', ') into clash from pg_tables where schemaname = 'public'
+      and tablename in ('cards', 'user_settings', 'topics', 'conversations', 'deck_sessions', 'deck_slots', 'readings', 'messages', 'reading_cards', 'physical_cards', 'interpretations', 'outcomes', 'ai_usage_logs', 'idempotency_keys', 'login_attempts');
+    if clash is not null then raise exception '이미 다른 앱이 쓰는 테이블이 있어 멈췄습니다: %', clash; end if;
+  end if;
+end $$;
 create table if not exists cards (
   id text primary key, arcana text not null, suit text, rank text,
   name_ko text not null, name_en text not null, meanings jsonb not null,

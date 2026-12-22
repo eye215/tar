@@ -1,9 +1,8 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { createApp, type Deps } from '../server/app.ts'
 import type { AiEnv } from '../server/ai.ts'
 import { openPglite } from '../server/db-pglite.ts'
 import { openPostgres } from '../server/db-postgres.ts'
-import { seedCards } from '../server/seed.ts'
 import type { Db } from '../server/db.ts'
 
 export const OWNER = '00000000-0000-4000-8000-000000000001'
@@ -15,8 +14,9 @@ export async function openTestDb(): Promise<Db & { close(): Promise<void> }> {
   await db.query('drop schema public cascade'); await db.query('create schema public')
   const postgres = (await import('postgres')).default
   const s = postgres(url, { max: 1, onnotice: () => {} })
-  await s.unsafe(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8')); await s.end()
-  await seedCards(db)
+  const root = new URL('../supabase/migrations/', import.meta.url)
+  for (const f of readdirSync(root).sort()) await s.unsafe(readFileSync(new URL(f, root), 'utf8'))
+  await s.end()
   return db
 }
 export async function client(db: Db, over: Partial<Deps> = {}, login = true) {
