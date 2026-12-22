@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { isCard } from '../shared/cards.ts'
 import { commitDeck } from '../shared/commitment.ts'
 import { zDetail, zInterpretation, zOrientation, zOutcomeStatus, zQuestion, zSettings, zSpread, zStyle, type Conversation, type Reading, type SealedDeck, type Settings } from '../shared/schema.ts'
-import { chatWithAi, checkKeys, FREE_MODELS, FREE_VERIFIED, gate, interpretWithAi, planWithAi, UNVERIFIED, type AiEnv } from './ai.ts'
+import { chatWithAi, aiStatus, checkKeys, family, gate, interpretWithAi, planWithAi, type AiEnv } from './ai.ts'
 import { readSession, signSession, type Authenticate } from './auth.ts'
 import { exportBackup, restoreBackup } from './backup.ts'
 import { J, type Db, type Q } from './db.ts'
@@ -22,7 +22,7 @@ type Vars = { Variables: { owner: string; deps: Deps } }
 type C = Context<Vars>
 
 const COOKIE = 'bn_session', DAYS = 30
-const DEFAULTS: Settings = { reverse_enabled: true, style: 'warm', detail: 'normal', provider: 'local', model: null, memory_scope: 'conversation', ai_consent: false }
+const DEFAULTS: Settings = { reverse_enabled: true, style: 'warm', detail: 'normal', provider: 'auto', model: null, memory_scope: 'conversation', ai_consent: true }
 const zId = z.uuid()
 const uuid = (c: C, name = 'id') => { const r = zId.safeParse(c.req.param(name)); if (!r.success) throw notFound(); return r.data }
 async function body<T extends z.ZodType>(c: C, schema: T): Promise<z.infer<T>> {
@@ -66,7 +66,7 @@ async function historyFor(q: Q, owner: string, s: Settings, conv: string | null,
   return { readings: await digests(q, owner, rs.filter(r => isDone(r) && r.id !== skip).slice(-5)), messages: msgs.reverse().map(m => ({ role: m.role, content: clip(m.content, 300) })) }
 }
 
-async function interpret(c: C, id: string, o: { style?: Settings['style']; detail?: Settings['detail']; focus?: string | null }) {
+async function interpret(c: C, id: string, o: { style?: Settings['style']; detail?: Settings['detail']; focus?: string | null; other?: boolean }) {
   const { db, ai } = c.get('deps'), owner = c.get('owner'), signal = c.req.raw.signal
   const s = await getSettings(db, owner)
   const r = await db.tx(async q => {
@@ -77,8 +77,10 @@ async function interpret(c: C, id: string, o: { style?: Settings['style']; detai
   })
   try {
     const input: InterpretInput = { question: r.question, focus: o.focus ?? null, spread: r.spread, cards: confirmed(r), style: o.style ?? s.style, detail: o.detail ?? s.detail }
-    const res = await interpretWithAi({ q: db, owner, settings: s, env: ai, signal }, input, gate(s, ai).ok ? await historyFor(db, owner, s, r.conversation_id, id) : [])
+    const res = await interpretWithAi({ q: db, owner, env: ai, signal }, input, gate(ai).ok ? await historyFor(db, owner, s, r.conversation_id, id) : [],
+      o.other ? r.interpretations.filter(i => i.source === 'ai').map(i => family(i.model)) : undefined)
     if (signal.aborted) throw new ApiError(499, 'aborted', '요청을 중단했어요', true)
+    if (o.other && !res.value) throw new ApiError(503, 'no_other_ai', '지금은 다른 AI의 의견을 받을 수 없어요. 잠시 뒤에 다시 눌러 주세요.', true)
     const result = zInterpretation.parse(res.value ?? interpretLocal(input))
     const notice = res.value ? null : res.reason === 'local' ? null : res.reason
     return await db.tx(async q => {
@@ -113,10 +115,10 @@ async function planTurn(c: C, a: { question: string; conversationId?: string | n
   const latest = done.at(-1)
   const base = [...done].reverse().find(r => r.deck && !r.deck.sealed)
   const remaining = base ? 78 - base.usedSlots.length - base.cards.length : 0
-  const aiBase = { q: db, owner, settings: s, env: ai, signal }
+  const aiBase = { q: db, owner, env: ai, signal }
 
   const crisis = isCrisis(question)
-  const history = !crisis && gate(s, ai).ok ? await historyFor(db, owner, s, existing) : []
+  const history = !crisis && gate(ai).ok ? await historyFor(db, owner, s, existing) : []
   let plan = crisis ? { action: 'chat' as const, reason: '', spread: null, clarification: null } : planLocal({ question, hasReading: done.length > 0, pendingQuestion })
   let plannedBy = 'local'
   const noDraw = !crisis && /뽑지\s*(마|말|않)|재추출|카드\s*없이/.test(question)
@@ -124,7 +126,7 @@ async function planTurn(c: C, a: { question: string; conversationId?: string | n
     const { value: p, reason: why } = await planWithAi(aiBase, { question: pendingQuestion ? `${pendingQuestion}\n(추가 설명) ${question}` : question, canReuse: done.length > 0, remaining, history })
     // 재추출 금지 요청과 명확화 1회 제한은 모델 판단보다 우선한다
     if (p && !(noDraw && p.spread) && !(pendingQuestion && p.action === 'clarify')) { plan = p; plannedBy = 'ai' }
-    else if (!p && s.provider !== 'local' && plan.spread) plan = { ...plan, reason: `${plan.reason} (AI를 쓰지 못해 앱의 기본 규칙으로 골랐어요. ${why})` }
+    else if (!p && why !== 'local' && plan.spread) plan = { ...plan, reason: `${plan.reason} (AI를 쓰지 못해 앱의 기본 규칙으로 골랐어요. ${why})` }
   }
 
   let reply: string | null = crisis ? CRISIS_MESSAGE : null
@@ -248,21 +250,14 @@ export function createApp(makeDeps: (c: Context) => Deps | Promise<Deps>) {
   app.get('/me', async c => {
     const { db, ai } = c.get('deps')
     const s = await getSettings(db, c.get('owner'))
-    const status = gate(s, ai)
-    return c.json({
-      settings: s, aiActive: status.ok, aiReason: status.ok ? null : status.reason,
-      auto: gate({ ...s, provider: 'auto', model: 'auto', ai_consent: true }, ai),
-      models: FREE_MODELS.map(m => ({ ...m, ready: gate({ ...s, provider: m.provider, model: m.model, ai_consent: true }, ai) })), verified: FREE_VERIFIED, unverified: UNVERIFIED,
-    })
+    const g = gate(ai)
+    return c.json({ settings: s, aiActive: g.ok, aiReason: g.ok || g.reason === 'local' ? null : g.reason })
   })
+  app.get('/ai/status', async c => { const { db, ai } = c.get('deps'); return c.json(await aiStatus(db, c.get('owner'), ai)) })
   app.post('/ai/check', async c => { const { db, ai } = c.get('deps'); return c.json(await checkKeys(db, c.get('owner'), ai)) })
   app.put('/settings', async c => {
     const s = await body(c, zSettings)
-    if (s.provider !== 'local') {
-      const g = gate({ ...s, ai_consent: true }, c.get('deps').ai)
-      if (!g.ok) throw new ApiError(400, 'model_blocked', g.reason)
-      if (!s.ai_consent) throw new ApiError(400, 'consent_required', '외부 AI를 쓰려면 전송 동의가 필요해요')
-    } else s.model = null
+    Object.assign(s, { provider: 'auto', model: null, ai_consent: true })   // AI는 고르지 않고 늘 자동으로 정한다
     await c.get('deps').db.query(
       `insert into user_settings (owner_id, reverse_enabled, style, detail, provider, model, memory_scope, ai_consent) values ($1,$2,$3,$4,$5,$6,$7,$8)
        on conflict (owner_id) do update set reverse_enabled = $2, style = $3, detail = $4, provider = $5, model = $6, memory_scope = $7, ai_consent = $8`,
@@ -388,7 +383,7 @@ export function createApp(makeDeps: (c: Context) => Deps | Promise<Deps>) {
   })
   app.post('/readings/:id/interpret', async c => {
     const id = uuid(c)
-    const b = await body(c, z.object({ style: zStyle.optional(), detail: zDetail.optional(), focus: zQuestion.nullish() }))
+    const b = await body(c, z.object({ style: zStyle.optional(), detail: zDetail.optional(), focus: zQuestion.nullish(), other: z.boolean().optional() }))
     return c.json(await interpret(c, id, b))
   })
   app.post('/readings/:id/abandon', async c => {

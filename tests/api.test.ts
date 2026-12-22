@@ -232,16 +232,28 @@ describe('외부 AI', () => {
   const goodRead = (b: any) => { const d = input(b); const cards = d.cards.map((c: any) => ({ cardId: c.cardId, positionId: c.positionId, orientation: c.orientation })); return interpretLocal({ question: d.question, focus: null, spread: { name: 'x', layout: 'grid', positions: d.cards.map((c: any, i: number) => ({ id: c.positionId, label: c.position, purpose: 'x', x: i, y: 0 })) }, cards, style: 'warm', detail: 'normal' }) }
   const reset = () => db.query('delete from user_settings')
 
-  it('Q17 유료·미확인 모델은 저장도 호출도 되지 않는다', async () => {
-    const { v, calls } = await setup(() => gem({}))
-    for (const over of [{ model: 'gemini-pro-paid' }, { provider: 'groq', model: 'openai/gpt-oss-120b' }, { provider: 'nvidia', model: 'x' }]) expect((await v.raw('PUT', '/settings', { ...settings, ...over })).status).toBe(400)
-    expect((await v.raw('PUT', '/settings', { ...settings, ai_consent: false })).status).toBe(400)
-    await db.query(`insert into user_settings (owner_id, provider, model, ai_consent) values ($1, 'gemini', 'gemini-pro-paid', true)`, [OWNER])
-    const r = await v.draw('이직해도 될까요?'), i = await v.ok('POST', `/readings/${r.id}/interpret`, {})
-    expect(i.source).toBe('local'); expect(i.notice).toContain('무료'); expect(calls()).toBe(0)
-    const un = await setup(() => gem({}), [])
-    expect((await un.v.raw('PUT', '/settings', settings)).status).toBe(400)
+  it('Q17 설정을 어떻게 보내도 무료로 확인된 모델만 부르고, 무료 확인이 없으면 부르지 않는다', async () => {
+    const { v, urls } = await setup(() => gem({}))
+    expect((await v.ok('PUT', '/settings', { ...settings, provider: 'gemini', model: 'gemini-pro-paid' })).model).toBe(null)
+    await db.query(`update user_settings set provider = 'gemini', model = 'gemini-pro-paid'`)
+    const r = await v.draw('이직해도 될까요?'); await v.ok('POST', `/readings/${r.id}/interpret`, {})
+    expect(urls.length).toBeGreaterThan(0); for (const x of urls) expect(FREE_MODELS.some(m => x.includes(`/models/${m.model}:`))).toBe(true)
+    const un = await setup(() => gem({}), []), q = await un.v.draw('이직해도 될까요?'), i = await un.v.ok('POST', `/readings/${q.id}/interpret`, {})
+    expect(i.source).toBe('local'); expect(i.notice).toContain('AI_FREE_TIER_CONFIRMED'); expect(un.calls()).toBe(0)
     await reset()
+  })
+  it('외부로 보내기 전에 연락처를 가린다', async () => {
+    const sent: string[] = [], { v } = await setup(b => { sent.push(JSON.stringify(b.contents)); return gem({}) })
+    await v.ok('POST', '/plan', { question: '010-1234-5678 a.b@test.com 으로 연락 온 회사로 이직할까 2026-12-22' })
+    expect(sent.join()).not.toMatch(/1234|a\.b@/); expect(sent.join()).toContain('[전화번호]'); expect(sent.join()).toContain('2026-12-22')
+  })
+  it('Cloudflare AI는 하루 무료분에 가까워지면 부르지 않는다', async () => {
+    await db.query('delete from ai_usage_logs'); let n = 0
+    const v = await client(db, { ai: { keys: {}, ai: { run: async (_m: string, i: any) => { n++; return { response: i.messages[0].content.includes('계획 담당') ? {} : goodRead({ contents: [{ parts: [{ text: i.messages[1].content }] }] }), usage: { total_tokens: 100 } } } }, freeConfirmed: ['cloudflare'] } })
+    const r = await v.draw('오늘 하루 어떨까?'); expect((await v.ok('POST', `/readings/${r.id}/interpret`, {})).source).toBe('ai')
+    await db.query(`insert into ai_usage_logs (owner_id, provider, model, tokens, status, latency_ms) values ($1, 'cloudflare', '@cf/openai/gpt-oss-120b', 130000, 'ok', 1)`, [OWNER]); n = 0
+    expect((await v.ok('POST', `/readings/${r.id}/interpret`, {})).source).toBe('local'); expect(n).toBe(0)
+    await db.query('delete from ai_usage_logs')
   })
   it('AI 계획과 해석을 검증해서 쓰고, 미선택 카드는 보내지 않는다', async () => {
     const sent: any[] = []
@@ -288,12 +300,26 @@ describe('외부 AI', () => {
       return Response.json(url.endsWith('/models') ? { data: [{ id: 'nvidia/nemotron-3-super-120b' }] } : { choices: [{ message: { content: '{"ok":true}' } }] })
     }
     const env = readAiEnv({ GEMINI_AI_API_KEY: 'SECRET-G', OPENR_AI_API_KEY: 'SECRET-O', MISTRAL_API_KEY: 'SECRET-M', NVIDIA_API_KEY: 'SECRET-N', AI_FREE_TIER_CONFIRMED: '1' })
-    expect(env.freeConfirmed).toEqual(['nvidia', 'gemini', 'openrouter'])
+    expect(env.freeConfirmed).toEqual(['nvidia', 'gemini', 'openrouter', 'cloudflare'])
     const v = await client(db, { ai: { ...env, fetch: f as any } }), r = await v.ok('POST', '/ai/check', {})
     expect(r.map((x: any) => [x.provider, x.status])).toEqual([['gemini', 'ok'], ['openrouter', 'fail'], ['mistral', 'fail'], ['nvidia', 'ok']])
     expect(JSON.stringify(r) + JSON.stringify(await db.query('select * from ai_usage_logs'))).not.toContain('SECRET')
     expect(sent.filter(s => s.body).length).toBe(3); expect(sent.find(s => s.url.includes('mistral'))!.body).toBe('')
     expect((await v.raw('POST', '/ai/check', {})).status).toBe(429)
+    await db.query('delete from ai_usage_logs')
+  })
+  it('다른 AI 의견: 계열이 다른 AI에게 같은 카드를 묻고, 더 없으면 해석을 만들지 않는다', async () => {
+    await db.query('delete from ai_usage_logs')
+    const v = await client(db, { ai: { keys: { nvidia: 'N', openrouter: 'O' }, freeConfirmed: ['nvidia', 'openrouter'], fetch: (async (url: string, i: any) => {
+      if (url.endsWith('/models')) return Response.json({ data: [{ id: 'nvidia/nemotron-3-super-120b' }] })
+      const m = JSON.parse(i.body).messages; return Response.json({ choices: [{ message: { content: m[0].content.includes('계획 담당') ? '{}' : JSON.stringify(goodRead({ contents: [{ parts: [{ text: m[1].content }] }] })) } }], usage: { cost: 0 } })
+    }) as any } })
+    const r = await v.draw('오늘 하루 어떨까?'), one = await v.ok('POST', `/readings/${r.id}/interpret`, {}); expect(one.source).toBe('ai')
+    await v.ok('POST', `/readings/${r.id}/interpret`, { other: true })
+    const after = await v.ok('GET', `/readings/${r.id}`); expect(after.interpretations.map((i: any) => i.model)).toEqual(['nvidia/nemotron-3-super-120b', 'z-ai/glm-5.3:free']); expect(after.cards).toEqual(r.cards)
+    expect((await v.raw('POST', `/readings/${r.id}/interpret`, { other: true })).status).toBe(503)
+    const last = await v.ok('GET', `/readings/${r.id}`); expect(last.interpretations.length).toBe(2); expect(last.status).toBe(after.status)
+    const st = await v.ok('GET', '/ai/status'); expect(st.find((x: any) => x.provider === 'openrouter')).toMatchObject({ ready: true }); expect(st.find((x: any) => x.provider === 'openrouter').ok).toBeGreaterThan(0); expect(st.find((x: any) => x.provider === 'gemini').ready).toBe(false)
     await db.query('delete from ai_usage_logs')
   })
   it('자동: 다 쓴 곳은 건너뛰고 다음 회사로 넘어가며 카드는 그대로다', async () => {
@@ -324,6 +350,7 @@ describe('외부 AI', () => {
     await v.ok('PUT', '/settings', { ...settings, provider: 'nvidia', model: 'nemotron-super' })
     const r = await v.draw('오늘 하루 어떨까?'), i = await v.ok('POST', `/readings/${r.id}/interpret`, {}); expect(i.source).toBe('ai')
     expect((await v.ok('GET', `/readings/${r.id}`)).interpretations[0].model).toBe(used.at(-1)); expect(used.at(-1)).toBe('nvidia/nemotron-3.5-super-vl')
+    await v.ok('POST', `/readings/${r.id}/interpret`, { detail: 'deep' }); expect(used.at(-1)).toBe('nvidia/nemotron-3-ultra-550b')
     await reset()
   })
   it('OpenRouter는 무료 라우터와 최고 가격 0으로만 부른다', async () => {
@@ -333,9 +360,6 @@ describe('외부 AI', () => {
       const plan = b.messages[0].content.includes('계획 담당')
       return Response.json({ choices: [{ message: { content: plan ? '{}' : '네!\n```json\n' + JSON.stringify(goodRead({ contents: [{ parts: [{ text: b.messages[1].content }] }] })) + '\n```' } }], usage: { total_tokens: 5, cost: 0 } })
     }) as any } })
-    const set = { ...settings, provider: 'openrouter', model: 'openrouter/free' }
-    expect((await v.raw('PUT', '/settings', { ...set, model: 'openai/gpt-paid' })).status).toBe(400)
-    await v.ok('PUT', '/settings', set)
     const r = await v.draw('오늘 하루 어떨까?'); expect((await v.ok('POST', `/readings/${r.id}/interpret`, {})).source).toBe('ai')
     for (const b of bodies) { expect(b.model).toMatch(/^openrouter\/free$|:free$/); expect(b.provider.max_price).toEqual({ prompt: 0, completion: 0 }) }
     await reset()
