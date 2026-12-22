@@ -1,4 +1,4 @@
-import { StrictMode } from 'react'
+import { useEffect, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { BookHeart, House, Layers, MessageCircle, Settings as Gear } from 'lucide-react'
@@ -18,8 +18,20 @@ import { SettingsPage } from './pages/Settings.tsx'
 
 const TABS = [['/', '홈', House], ['/chat', '상담', MessageCircle], ['/journal', '일지', BookHeart], ['/cards', '도감', Layers], ['/settings', '설정', Gear]] as const
 
+// 새 버전이 올라왔으면 화면을 옮기거나 앱으로 돌아올 때 알아서 새로 연다. 답을 기다리는 중에는 건드리지 않는다
+let checked = Date.now()
+async function refresh() {
+  if (!import.meta.env.PROD || Date.now() - checked < 60_000 || document.querySelector('dialog[open]')) return
+  checked = Date.now()
+  const mine = document.querySelector<HTMLScriptElement>('script[src*="/assets/index-"]')?.src.split('/').pop()
+  const html = await fetch('/', { cache: 'no-store' }).then(r => r.ok ? r.text() : '').catch(() => '')
+  const now = /assets\/(index-[^"]+\.js)/.exec(html)?.[1]
+  if (mine && now && mine !== now && !Object.keys(sessionStorage).some(k => /^(pending|interp):/.test(k))) location.reload()
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void refresh() })
 function App() {
   const online = useOnline(), { pathname } = useLocation()
+  useEffect(() => { void refresh() }, [pathname])
   const me = useQuery({ queryKey: ['me'], queryFn: () => get('/me')().catch(e => { if (e instanceof ApiError && e.status === 401) return null; throw e }), staleTime: 60_000 })
   if (me.isPending) return <main className="page"><Loading label="점술소 문을 여는 중이에요" /></main>
   if (me.error && !me.data) return <main className="page">{online && !(me.error instanceof ApiError && me.error.code === 'offline') ? <Failed error={me.error} retry={() => me.refetch()} /> : <State mood="sleep" title="점술소에 연결되지 않았어요"><p className="text-soft">상담 기록은 보호를 위해 기기에 저장하지 않아요. 연결되면 이어서 볼 수 있어요.</p><button className="btn-soft mt-2" onClick={() => me.refetch()}>다시 연결</button></State>}</main>
