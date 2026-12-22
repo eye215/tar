@@ -12,6 +12,7 @@ export default {
   async fetch(req: Request, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
     for (const k of ['OWNER_EMAIL', 'SESSION_SECRET', 'SUPABASE_URL', 'SUPABASE_ANON_KEY'] as const)
       if (!env[k]?.trim()) return notReady(`서버 설정에 ${k} 값이 없어요`)
+    if (!URL.canParse(env.SUPABASE_URL.trim())) return notReady('SUPABASE_URL 값이 https:// 로 시작하는 주소가 아니에요')
     const local = env.DATABASE_URL && !sslFor(env.DATABASE_URL) ? env.DATABASE_URL : undefined
     if (!env.HYPERDRIVE && !local) return notReady('데이터베이스 연결(Hyperdrive) 설정이 아직 끝나지 않았어요')
     const db = env.HYPERDRIVE ? openPostgres(env.HYPERDRIVE.connectionString, { hyperdrive: true }) : openPostgres(local!)   // Workers의 소켓은 요청 사이에 공유할 수 없다
