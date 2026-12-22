@@ -20,7 +20,7 @@ export async function openTestDb(): Promise<Db & { close(): Promise<void> }> {
   return db
 }
 export async function client(db: Db, over: Partial<Deps> = {}, login = true) {
-  const ai: AiEnv = over.ai ?? { freeConfirmed: [] }
+  const ai: AiEnv = over.ai ?? { keys: {}, freeConfirmed: [] }
   const app = createApp(() => ({ db, ownerEmail: 'me@test.dev', secret: 'test-secret', production: false, authenticate: async (email, pw) => (pw === 'correct' ? { id: OWNER, email } : null), ...over, ai }))
   let cookie = ''
   const raw = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}, signal?: AbortSignal) => {

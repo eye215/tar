@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { isCard } from '../shared/cards.ts'
 import { commitDeck } from '../shared/commitment.ts'
 import { zDetail, zInterpretation, zOrientation, zOutcomeStatus, zQuestion, zSettings, zSpread, zStyle, type Conversation, type Reading, type SealedDeck, type Settings } from '../shared/schema.ts'
-import { chatWithAi, FREE_MODELS, FREE_VERIFIED, gate, interpretWithAi, planWithAi, UNVERIFIED, type AiEnv } from './ai.ts'
+import { chatWithAi, checkKeys, FREE_MODELS, FREE_VERIFIED, gate, interpretWithAi, planWithAi, UNVERIFIED, type AiEnv } from './ai.ts'
 import { readSession, signSession, type Authenticate } from './auth.ts'
 import { exportBackup, restoreBackup } from './backup.ts'
 import { J, type Db, type Q } from './db.ts'
@@ -253,6 +253,7 @@ export function createApp(makeDeps: (c: Context) => Deps | Promise<Deps>) {
       models: FREE_MODELS.map(m => ({ ...m, ready: gate({ ...s, provider: m.provider, model: m.model, ai_consent: true }, ai) })), verified: FREE_VERIFIED, unverified: UNVERIFIED,
     })
   })
+  app.post('/ai/check', async c => { const { db, ai } = c.get('deps'); return c.json(await checkKeys(db, c.get('owner'), ai)) })
   app.put('/settings', async c => {
     const s = await body(c, zSettings)
     if (s.provider !== 'local') {

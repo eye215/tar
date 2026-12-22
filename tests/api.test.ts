@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { commitDeck } from '../shared/commitment.ts'
 import { CARDS } from '../shared/cards.ts'
-import { FREE_MODELS } from '../server/ai.ts'
+import { FREE_MODELS, readAiEnv } from '../server/ai.ts'
 import { signSession } from '../server/auth.ts'
 import { checksum } from '../server/backup.ts'
 import type { Db } from '../server/db.ts'
@@ -222,7 +222,7 @@ describe('외부 AI', () => {
   const model = FREE_MODELS[0].model
   const setup = async (reply: (body: any, n: number, url: string) => Response | Promise<Response>, confirmed = ['gemini']) => {
     let n = 0; const urls: string[] = []
-    const v = await client(db, { ai: { geminiKey: 'SECRET-KEY', freeConfirmed: confirmed, fetch: (async (url: string, init: any) => { init.signal?.throwIfAborted(); urls.push(url); return reply(JSON.parse(init.body), ++n, url) }) as any } })
+    const v = await client(db, { ai: { keys: { gemini: 'SECRET-KEY' }, freeConfirmed: confirmed, fetch: (async (url: string, init: any) => { init.signal?.throwIfAborted(); urls.push(url); return reply(JSON.parse(init.body), ++n, url) }) as any } })
     await db.query('delete from ai_usage_logs')
     return { v, urls, calls: () => n }
   }
@@ -275,6 +275,39 @@ describe('외부 AI', () => {
       const j = await all.v.ok('POST', `/readings/${r.id}/interpret`, {}); expect(j.source).toBe('local'); expect(j.notice).toBeTruthy()
       expect((await all.v.ok('GET', `/readings/${r.id}`)).cards).toEqual(r.cards)
     }
+    await reset()
+  })
+  it('키 점검은 회사마다 한 번만 묻고, 상담 내용과 키를 남기지 않는다', async () => {
+    await db.query('delete from ai_usage_logs')
+    const sent: { url: string; body: string }[] = []
+    const f = async (url: string, init: any) => {
+      sent.push({ url, body: init.body ?? '' })
+      if (url.includes('googleapis')) return gem({ ok: true })
+      if (url.includes('openrouter')) return new Response('bad SECRET', { status: 401 })
+      if (url.includes('mistral')) return new Response('', { status: 402 })
+      return Response.json(url.endsWith('/models') ? { data: [{ id: 'x/instruct' }] } : { choices: [] })
+    }
+    const env = readAiEnv({ GEMINI_AI_API_KEY: 'SECRET-G', OPENROUTER_API_KEY: 'SECRET-O', MISTRAL_API_KEY: 'SECRET-M', NVIDIA_API_KEY: 'SECRET-N', AI_FREE_TIER_CONFIRMED: '1' })
+    expect(env.freeConfirmed).toEqual(['gemini', 'openrouter'])
+    const v = await client(db, { ai: { ...env, fetch: f as any } }), r = await v.ok('POST', '/ai/check', {})
+    expect(r.map((x: any) => [x.provider, x.status])).toEqual([['gemini', 'ok'], ['openrouter', 'fail'], ['mistral', 'fail'], ['nvidia', 'ok']])
+    expect(JSON.stringify(r) + JSON.stringify(await db.query('select * from ai_usage_logs'))).not.toContain('SECRET')
+    expect(sent.filter(s => s.body).length).toBe(3); expect(sent.find(s => s.url.includes('mistral'))!.body).toBe('')
+    expect((await v.raw('POST', '/ai/check', {})).status).toBe(429)
+    await db.query('delete from ai_usage_logs')
+  })
+  it('OpenRouter는 무료 라우터와 최고 가격 0으로만 부른다', async () => {
+    const bodies: any[] = []; await db.query('delete from ai_usage_logs')
+    const v = await client(db, { ai: { keys: { openrouter: 'SECRET-O' }, freeConfirmed: ['openrouter'], fetch: (async (_: string, i: any) => {
+      const b = JSON.parse(i.body); bodies.push(b)
+      const plan = b.messages[0].content.includes('계획 담당')
+      return Response.json({ choices: [{ message: { content: plan ? '{}' : '네!\n```json\n' + JSON.stringify(goodRead({ contents: [{ parts: [{ text: b.messages[1].content }] }] })) + '\n```' } }], usage: { total_tokens: 5, cost: 0 } })
+    }) as any } })
+    const set = { ...settings, provider: 'openrouter', model: 'openrouter/free' }
+    expect((await v.raw('PUT', '/settings', { ...set, model: 'openai/gpt-paid' })).status).toBe(400)
+    await v.ok('PUT', '/settings', set)
+    const r = await v.draw('오늘 하루 어떨까?'); expect((await v.ok('POST', `/readings/${r.id}/interpret`, {})).source).toBe('ai')
+    for (const b of bodies) { expect(b.model).toBe('openrouter/free'); expect(b.provider.max_price).toEqual({ prompt: 0, completion: 0 }) }
     await reset()
   })
   it('중단하면 카드는 그대로고 다시 해석할 수 있다', async () => {

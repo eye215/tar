@@ -5,6 +5,7 @@ import { Hono } from 'hono'
 import { secureHeaders } from 'hono/secure-headers'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readAiEnv } from './ai.ts'
 import { createApp, type Deps } from './app.ts'
 import { openPglite } from './db-pglite.ts'
 import { hashPassword, verifyPassword } from './password.ts'
@@ -28,7 +29,7 @@ const db = await openPglite(`${dir}/pg`)
 const deps: Deps = {
   db, ownerEmail: OWNER_EMAIL!, secret: SESSION_SECRET!, production: env.COOKIE_SECURE === '1',
   authenticate: async (email, pw) => verifyPassword(pw, OWNER_PASSWORD_HASH!) ? { id: '00000000-0000-4000-8000-000000000001', email } : null,
-  ai: { geminiKey: env.GEMINI_API_KEY || undefined, freeConfirmed: (env.AI_FREE_TIER_CONFIRMED ?? '').split(',').map(s => s.trim()).filter(Boolean) },
+  ai: readAiEnv(env),
   clientIp: c => (c.env as any)?.incoming?.socket?.remoteAddress ?? '',
 }
 const root = new Hono()

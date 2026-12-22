@@ -1,10 +1,11 @@
 // Cloudflare Workers 진입점. 정적 파일은 Workers Assets가, /api/* 는 이 코드가 처리한다.
 import { createApp } from './app.ts'
+import { readAiEnv } from './ai.ts'
 import { supabaseAuth } from './auth.ts'
 import { openPostgres, sslFor } from './db-postgres.ts'
 
 // Workers는 사설 인증서를 쓰는 DB(Supabase 포함)에 직접 TLS로 접속하지 못한다. Hyperdrive가 암호화 접속을 대신한다.
-type Env = { HYPERDRIVE?: { connectionString: string }; DATABASE_URL?: string; OWNER_EMAIL: string; SESSION_SECRET: string; SUPABASE_URL: string; SUPABASE_ANON_KEY: string; GEMINI_API_KEY?: string; AI_FREE_TIER_CONFIRMED?: string }
+type Env = { HYPERDRIVE?: { connectionString: string }; DATABASE_URL?: string; OWNER_EMAIL: string; SESSION_SECRET: string; SUPABASE_URL: string; SUPABASE_ANON_KEY: string; [aiKeys: string]: unknown }
 const notReady = (message: string) => Response.json({ code: 'not_configured', message, retryable: false }, { status: 503 })
 const app = createApp(c => (c.env as any).deps)
 
@@ -19,7 +20,7 @@ export default {
     try {
       return await app.fetch(req, { deps: {
         db, ownerEmail: env.OWNER_EMAIL.trim(), secret: env.SESSION_SECRET, production: true, authenticate: supabaseAuth(env.SUPABASE_URL.trim(), env.SUPABASE_ANON_KEY.trim()),
-        ai: { geminiKey: env.GEMINI_API_KEY, freeConfirmed: (env.AI_FREE_TIER_CONFIRMED ?? '').split(',').map(s => s.trim()).filter(Boolean) },
+        ai: readAiEnv(env),
         clientIp: () => req.headers.get('cf-connecting-ip') ?? '',
       } } as any)
     } finally { ctx.waitUntil(db.close()) }
