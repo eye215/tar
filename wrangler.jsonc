@@ -8,5 +8,8 @@
   "assets": { "directory": "./dist", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
   "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "f232b82901784e5dbcaf7499686cba99" }],
   "ai": { "binding": "AI" },
+  // 무료 전용 키라고 주인이 확인한 표시. 화면에서 넣은 일반 변수는 배포 때 지워지므로 여기에 둔다 (비밀 값 아님)
+  "vars": { "AI_FREE_TIER_CONFIRMED": "1" },
+  "keep_vars": true,
   "observability": { "enabled": false }
 }
