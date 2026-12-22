@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { CARDS, PRESETS } from '../shared/cards.ts'
 import { commitDeck } from '../shared/commitment.ts'
 import { zInterpretation, zPlan, zSpread } from '../shared/schema.ts'
@@ -116,4 +117,8 @@ describe('DB 접속', () => {
     expect(sslFor('postgres://u:p@aws-0-x.pooler.supabase.com:6543/postgres')).toBe('require')
     expect(sslFor('postgres://u:p@localhost.evil.test/db')).toBe('require'); expect(sslFor('postgres://u@127.0.0.1:5544/t')).toBe(false)
   })
+})
+it('카드 78장 모두 서로 다른 그림이 있다', () => {
+  const art = CARDS.map(c => readFileSync(new URL(`../web/public/cards/${c.id}.svg`, import.meta.url), 'utf8'))
+  expect(new Set(art).size).toBe(78); expect(art.every(s => s.startsWith('<svg') && !/<script|NaN|undefined/.test(s))).toBe(true)
 })

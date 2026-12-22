@@ -16,10 +16,9 @@ export function Cards() {
   const list = CARDS.filter(c => (f === 'all' || c.arcana === f || c.suit === f) && (!q.trim() || [c.name_ko, c.name_en, ...c.upright, ...c.reversed].join(' ').toLowerCase().includes(q.trim().toLowerCase())))
   const n = open && stats.data?.cards.find(x => x.cardId === open.id)
   return <><Header title="카드 도감"><Link to="/stats" className="btn-soft mr-2"><ChartNoAxesColumn size={18} aria-hidden />통계</Link></Header><div className="page">
-    <p className="mb-3 text-[14px] text-soft">그림은 정식 일러스트가 나오기 전까지 쓰는 임시 카드예요.</p>
     <input type="search" className="field" aria-label="카드 검색" placeholder="이름이나 뜻으로 찾기" value={q} onChange={e => setQ(e.target.value)} />
     <div className="my-3"><Choices label="카드 종류" value={f} options={FILTER} onChange={setF} /></div>
-    {list.length ? <ul className="grid grid-cols-3 gap-3 sm:grid-cols-5">{list.map(c => <li key={c.id} className="[content-visibility:auto] [contain-intrinsic-size:auto_190px]"><button className="w-full rounded-card" onClick={() => setOpen(c)}><CardFace id={c.id} /><span className="mt-1 block text-[14px] leading-tight">{c.name_ko}</span></button></li>)}</ul> : <State mood="think" title="맞는 카드가 없어요" />}
+    {list.length ? <ul className="grid grid-cols-3 gap-3 sm:grid-cols-5">{list.map(c => <li key={c.id} className="[content-visibility:auto] [contain-intrinsic-size:auto_190px]"><button className="w-full rounded-card" onClick={() => setOpen(c)}><CardFace id={c.id} lazy /><span className="mt-1 block text-[14px] leading-tight">{c.name_ko}</span></button></li>)}</ul> : <State mood="think" title="맞는 카드가 없어요" />}
     <Dialog open={!!open} onClose={() => setOpen(null)} title={open?.name_ko ?? ''}>{open && <><div className="flex gap-4"><div className="w-28 shrink-0"><CardFace id={open.id} /></div><div><p className="text-soft">{open.name_en}</p><p>{open.suit ? `${SUITS[open.suit]!.ko}: ${SUITS[open.suit]!.theme}` : '메이저 아르카나'}</p><p>전통 상징: {open.symbol}</p><p className="mt-2 text-[15px]">{stats.data ? n ? `지금까지 ${n.count}번 나왔어요 (정방향 ${n.upright}, 역방향 ${n.reversed})` : '아직 나온 적이 없어요' : ''}</p></div></div>
       <h3 className="mt-5">정방향</h3><p>{open.upright.join(', ')}</p><h3 className="mt-3">역방향</h3><p>{open.reversed.join(', ')}</p><p className="mt-4 text-[14px] text-soft">전통 의미를 짧게 줄인 말이에요. 질문과 자리에 따라 다르게 읽어요.</p></>}</Dialog>
   </div></>

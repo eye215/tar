@@ -47,6 +47,7 @@ npm run dev
 | `server/app.ts` | API 전체. `node.ts`(내 컴퓨터)와 `worker.ts`(Cloudflare)가 같은 코드를 실행 |
 | `server/rng.ts` | 거절 표본추출 + Fisher–Yates |
 | `server/planner.ts`, `interpreter.ts` | 규칙 기반 배열 선택과 기본 해석 |
+| `scripts/cards/` | 카드 그림 78장을 그리는 도구. `npm run cards`로 `web/public/cards/`를 다시 만듭니다 |
 | `supabase/migrations/` | Postgres 스키마와 접근 차단 정책 |
 | `web/` | React 화면 |
 | `docs/` | 기획 원문과 [QA 결과](docs/QA_RESULT.md) |
