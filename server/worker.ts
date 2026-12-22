@@ -17,12 +17,14 @@ export default {
     const local = env.DATABASE_URL && !sslFor(env.DATABASE_URL) ? env.DATABASE_URL : undefined
     if (!env.HYPERDRIVE && !local) return notReady('데이터베이스 연결(Hyperdrive) 설정이 아직 끝나지 않았어요')
     const db = env.HYPERDRIVE ? openPostgres(env.HYPERDRIVE.connectionString, { hyperdrive: true }) : openPostgres(local!)   // Workers의 소켓은 요청 사이에 공유할 수 없다
+    // 응답을 흘려보내는 동안 이어지는 일(풀이 쓰기·저장)이 끝난 뒤에 연결을 닫는다
+    const late: Promise<unknown>[] = [], hold = { waitUntil: (p: Promise<unknown>) => { late.push(p); ctx.waitUntil(p) }, passThroughOnException() {} }
     try {
       return await app.fetch(req, { deps: {
         db, ownerEmail: env.OWNER_EMAIL.trim(), secret: env.SESSION_SECRET, production: true, authenticate: supabaseAuth(env.SUPABASE_URL.trim(), env.SUPABASE_ANON_KEY.trim()),
         ai: readAiEnv(env),
         clientIp: () => req.headers.get('cf-connecting-ip') ?? '',
-      } } as any)
-    } finally { ctx.waitUntil(db.close()) }
+      } } as any, hold as any)
+    } finally { ctx.waitUntil(Promise.allSettled(late).then(() => db.close())) }
   },
 }
