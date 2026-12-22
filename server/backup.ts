@@ -32,6 +32,7 @@ const zData = z.object({
   interpretations: z.array(z.object({
     id, reading_id: id, version: z.number().int(), provider: z.string().max(20), model: z.string().max(80), style: zStyle, detail: zDetail,
     focus: z.string().max(2000).nullable(), result: zInterpretation, source: z.enum(['ai', 'local']), status: z.string().max(20), notice: z.string().max(300).nullable(), created_at: at,
+    latency_ms: z.number().int().nullable().default(null), fallback: z.boolean().default(false), task: z.string().max(20).nullable().default(null),   // 예전 백업에는 없다
   })),
   outcomes: z.array(z.object({ id, topic_id: id, reading_id: id.nullable(), occurred_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), status: zOutcomeStatus, note: z.string().max(4000), created_at: at })),
 })
@@ -69,7 +70,7 @@ export async function exportBackup(db: Q, owner: string, secret: string) {
     messages: await all('messages', 'id, conversation_id, role, kind, content, reading_id, created_at', 'seq'),
     reading_cards: await inOwn('reading_cards', 'reading_id, deck_id, slot, position_id, selection_order, revealed_at'),
     physical_cards: await inOwn('physical_cards', 'reading_id, position_id, selection_order, card_id, orientation'),
-    interpretations: await all('interpretations', 'id, reading_id, version, provider, model, style, detail, focus, result, source, status, notice, created_at'),
+    interpretations: await all('interpretations', 'id, reading_id, version, provider, model, style, detail, focus, result, source, status, notice, created_at, latency_ms, fallback, task'),
     outcomes: await all('outcomes', 'id, topic_id, reading_id, occurred_at, status, note, created_at'),
   }
   const plain = JSON.parse(JSON.stringify(data))
@@ -106,7 +107,7 @@ export async function restoreBackup(db: Db, owner: string, secret: string, raw: 
   const readings = d.readings.map(r => r.deck_id && lost.has(r.deck_id) && (alive(r.status) || r.status === 'abandoned') ? { ...r, status: 'abandoned', prev_status: null } : r)
   const cards = d.reading_cards.filter(c => !lost.has(c.deck_id) || c.revealed_at)
 
-  const types: Record<string, string> = { spread: 'jsonb', result: 'jsonb', reverse_enabled: 'boolean', favorite: 'boolean', version: 'int', slot: 'int', selection_order: 'int' }
+  const types: Record<string, string> = { spread: 'jsonb', result: 'jsonb', reverse_enabled: 'boolean', favorite: 'boolean', fallback: 'boolean', latency_ms: 'int', version: 'int', slot: 'int', selection_order: 'int' }
   const typeOf = (c: string) => types[c] ?? (c === 'occurred_at' ? 'text' : c.endsWith('_at') ? 'timestamptz' : c === 'id' || (c.endsWith('_id') && c !== 'card_id' && c !== 'position_id') ? 'uuid' : 'text')
   try {
     return await db.tx(async q => {

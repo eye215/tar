@@ -6,7 +6,8 @@ import { z } from 'zod'
 import { isCard } from '../shared/cards.ts'
 import { commitDeck } from '../shared/commitment.ts'
 import { zDetail, zInterpretation, zOrientation, zOutcomeStatus, zQuestion, zSettings, zSpread, zStyle, type Conversation, type Reading, type SealedDeck, type Settings } from '../shared/schema.ts'
-import { chatWithAi, aiStatus, checkKeys, family, gate, interpretWithAi, planWithAi, type AiEnv } from './ai.ts'
+import { aiAdmin, chatWithAi, gate, interpretWithAi, pickable, planWithAi, qualityTest, savePrefs, taskOf, testModel, zPrefs, type AiEnv } from './ai.ts'
+import { family, lineage, syncCatalog } from './catalog.ts'
 import { readSession, signSession, type Authenticate } from './auth.ts'
 import { exportBackup, restoreBackup } from './backup.ts'
 import { J, type Db, type Q } from './db.ts'
@@ -63,10 +64,10 @@ async function historyFor(q: Q, owner: string, s: Settings, conv: string | null,
     if (others.length) rs = [...await loadReadings(q, owner, { ids: others.map(o => o.id) }), ...rs]
   }
   const msgs = await q.query(`select role, content from messages where conversation_id = $1 and kind in ('text','clarify','chat','compare') order by seq desc limit 6`, [conv])
-  return { readings: await digests(q, owner, rs.filter(r => isDone(r) && r.id !== skip).slice(-5)), messages: msgs.reverse().map(m => ({ role: m.role, content: clip(m.content, 300) })) }
+  return { readings: await digests(q, owner, rs.filter(r => isDone(r) && r.id !== skip).slice(-5)), messages: msgs.reverse().map(m => ({ role: m.role, content: clip(m.content, m.role === 'user' ? 2000 : 400) })) }
 }
 
-async function interpret(c: C, id: string, o: { style?: Settings['style']; detail?: Settings['detail']; focus?: string | null; other?: boolean }) {
+async function interpret(c: C, id: string, o: { style?: Settings['style']; detail?: Settings['detail']; focus?: string | null; other?: boolean; model?: string | null; local?: boolean }) {
   const { db, ai } = c.get('deps'), owner = c.get('owner'), signal = c.req.raw.signal
   const s = await getSettings(db, owner)
   const r = await db.tx(async q => {
@@ -77,21 +78,26 @@ async function interpret(c: C, id: string, o: { style?: Settings['style']; detai
   })
   try {
     const input: InterpretInput = { question: r.question, focus: o.focus ?? null, spread: r.spread, cards: confirmed(r), style: o.style ?? s.style, detail: o.detail ?? s.detail }
-    const res = await interpretWithAi({ q: db, owner, env: ai, signal }, input, gate(ai).ok ? await historyFor(db, owner, s, r.conversation_id, id) : [],
-      o.other ? r.interpretations.filter(i => i.source === 'ai').map(i => family(i.model)) : undefined)
+    const ais = r.interpretations.filter(i => i.source === 'ai')
+    const g = gate(ai), useAi = g.ok && !o.local
+    const res = useAi ? await interpretWithAi({ q: db, owner, env: ai, signal }, input, await historyFor(db, owner, s, r.conversation_id, id),
+      o.model ? { only: o.model } : o.other ? { avoid: ais.map(i => lineage(i.model)) } : input.focus && ais.length ? { first: family(ais.at(-1)!.model) } : {}) : null
     if (signal.aborted) throw new ApiError(499, 'aborted', '요청을 중단했어요', true)
-    if (o.other && !res.value) throw new ApiError(503, 'no_other_ai', '지금은 다른 AI의 의견을 받을 수 없어요. 잠시 뒤에 다시 눌러 주세요.', true)
-    const result = zInterpretation.parse(res.value ?? interpretLocal(input))
-    const notice = res.value ? null : res.reason === 'local' ? null : res.reason
+    // AI가 답하지 못하면 기본 해석으로 몰래 바꾸지 않는다. 다시 시도할지, 다른 모델을 쓸지, 기본 해석을 볼지는 주인이 고른다
+    if (res && !res.value) throw new ApiError(503, 'ai_failed', res.reason, true)
+    const result = zInterpretation.parse(res?.value ?? interpretLocal(input))
+    const notice = res || o.local || g.ok || g.reason === 'local' ? null : g.reason
+    // 새 칸이 아직 만들어지지 않은 짧은 순간에도 해석은 저장되게 한다
+    const [extra] = await db.query(`select 1 as ok from information_schema.columns where table_name = 'interpretations' and column_name = 'task' and now() is not null`)
     return await db.tx(async q => {
       await lockReading(q, owner, id)
       const [row] = await q.query(
-        `insert into interpretations (owner_id, reading_id, version, provider, model, style, detail, focus, result, source, notice)
-         values ($1, $2, (select coalesce(max(version), 0) + 1 from interpretations where reading_id = $2), $3, $4, $5, $6, $7, $8::text::jsonb, $9, $10) returning id`,
-        [owner, id, res.value ? res.provider : 'local', res.value ? res.model : 'card-db', input.style, input.detail, input.focus, J(result), res.value ? 'ai' : 'local', notice])
+        `insert into interpretations (owner_id, reading_id, version, provider, model, style, detail, focus, result, source, notice${extra ? ', latency_ms, fallback, task' : ''})
+         values ($1, $2, (select coalesce(max(version), 0) + 1 from interpretations where reading_id = $2), $3, $4, $5, $6, $7, $8::text::jsonb, $9, $10${extra ? ', $11, $12, $13' : ''}) returning id`,
+        [owner, id, res?.value ? res.provider : 'local', res?.value ? res.model : 'card-db', input.style, input.detail, input.focus, J(result), res?.value ? 'ai' : 'local', notice, ...(extra ? [res?.value ? res.ms : null, !!res?.value && res.fallback, taskOf(input)] : [])])
       await q.query(`update readings set status = case when status = 'interpreting' then 'completed' else status end, error_code = null where id = $1`, [id])
       await q.query('update conversations set updated_at = now(), summary = $2 where id = $1', [r.conversation_id, clip(result.summary, 300)])
-      return { interpretationId: row!.id as string, result, source: res.value ? 'ai' : 'local', notice }
+      return { interpretationId: row!.id as string, result, source: res?.value ? 'ai' : 'local', notice }
     })
   } catch (e) {
     await db.query(`update readings set status = case when status = 'interpreting' then 'revealed' else status end, error_code = $2 where id = $1 and owner_id = $3`, [id, e instanceof ApiError ? e.code : 'interpret_failed', owner])
@@ -99,7 +105,7 @@ async function interpret(c: C, id: string, o: { style?: Settings['style']; detai
   }
 }
 
-async function planTurn(c: C, a: { question: string; conversationId?: string | null; topicId?: string | null }) {
+async function planTurn(c: C, a: { question: string; conversationId?: string | null; topicId?: string | null; local?: boolean }) {
   const { db, ai } = c.get('deps'), owner = c.get('owner'), signal = c.req.raw.signal, { question } = a
   const s = await getSettings(db, owner)
   const existing = a.conversationId ?? null
@@ -118,15 +124,16 @@ async function planTurn(c: C, a: { question: string; conversationId?: string | n
   const aiBase = { q: db, owner, env: ai, signal }
 
   const crisis = isCrisis(question)
-  const history = !crisis && gate(ai).ok ? await historyFor(db, owner, s, existing) : []
+  const useAi = !crisis && gate(ai).ok && !a.local
+  const history = useAi ? await historyFor(db, owner, s, existing) : []
   let plan = crisis ? { action: 'chat' as const, reason: '', spread: null, clarification: null } : planLocal({ question, hasReading: done.length > 0, pendingQuestion })
   let plannedBy = 'local'
   const noDraw = !crisis && /뽑지\s*(마|말|않)|재추출|카드\s*없이/.test(question)
-  if (!crisis) {
-    const { value: p, reason: why } = await planWithAi(aiBase, { question: pendingQuestion ? `${pendingQuestion}\n(추가 설명) ${question}` : question, canReuse: done.length > 0, remaining, history })
+  if (useAi) {
+    const p = await planWithAi(aiBase, { question: pendingQuestion ? `${pendingQuestion}\n(추가 설명) ${question}` : question, canReuse: done.length > 0, remaining, history })
+    if (!p.value) throw new ApiError(503, 'ai_failed', p.reason, true)   // 아직 아무것도 저장하지 않았으므로 질문은 그대로 다시 보낼 수 있다
     // 재추출 금지 요청과 명확화 1회 제한은 모델 판단보다 우선한다
-    if (p && !(noDraw && p.spread) && !(pendingQuestion && p.action === 'clarify')) { plan = p; plannedBy = 'ai' }
-    else if (!p && why !== 'local' && plan.spread) plan = { ...plan, reason: `${plan.reason} (AI를 쓰지 못해 앱의 기본 규칙으로 골랐어요. ${why})` }
+    if (!(noDraw && p.value.spread) && !(pendingQuestion && p.value.action === 'clarify')) { plan = p.value; plannedBy = 'ai' }
   }
 
   let reply: string | null = crisis ? CRISIS_MESSAGE : null
@@ -143,8 +150,11 @@ async function planTurn(c: C, a: { question: string; conversationId?: string | n
       if (more.length) set = [...(await loadReadings(db, owner, { ids: more.map(m => m.id) })).filter(isDone), ...done]
     }
     const ds = await digests(db, owner, set.slice(-6))
-    reply = await chatWithAi(aiBase, z.object({ message: z.string().trim().min(1).max(2000) }), { task: plan.action, question, readings: ds, history })
-      ?? (plan.action === 'compare' ? compareLocal(ds) : chatLocal(question, done.length > 0))
+    if (useAi) {
+      const c = await chatWithAi(aiBase, { task: plan.action, question, readings: ds, history }, latest?.interpretations.findLast(i => i.source === 'ai') ? family(latest.interpretations.findLast(i => i.source === 'ai')!.model) : undefined)
+      if (!c.value) throw new ApiError(503, 'ai_failed', c.reason, true)
+      reply = c.value.message
+    } else reply = plan.action === 'compare' ? compareLocal(ds) : chatLocal(question, done.length > 0)
   }
   if (signal.aborted) throw new ApiError(499, 'aborted', '요청을 중단했어요', true)
 
@@ -253,8 +263,13 @@ export function createApp(makeDeps: (c: Context) => Deps | Promise<Deps>) {
     const g = gate(ai)
     return c.json({ settings: s, aiActive: g.ok, aiReason: g.ok || g.reason === 'local' ? null : g.reason })
   })
-  app.get('/ai/status', async c => { const { db, ai } = c.get('deps'); return c.json(await aiStatus(db, c.get('owner'), ai)) })
-  app.post('/ai/check', async c => { const { db, ai } = c.get('deps'); return c.json(await checkKeys(db, c.get('owner'), ai)) })
+  const zKey = z.object({ key: z.string().min(3).max(200) })
+  app.get('/ai/admin', async c => { const { db, ai } = c.get('deps'); return c.json(await aiAdmin(db, c.get('owner'), ai)) })
+  app.post('/ai/sync', async c => { const { db, ai } = c.get('deps'); await syncCatalog(db, c.get('owner'), ai); return c.json(await aiAdmin(db, c.get('owner'), ai)) })
+  app.put('/ai/prefs', async c => { const { db, ai } = c.get('deps'); await savePrefs(db, c.get('owner'), ai, await body(c, zPrefs)); return c.json(await aiAdmin(db, c.get('owner'), ai)) })
+  app.post('/ai/test', async c => { const { db, ai } = c.get('deps'); return c.json(await testModel(db, c.get('owner'), ai, (await body(c, zKey)).key)) })
+  app.post('/ai/quality', async c => { const { db, ai } = c.get('deps'); return c.json(await qualityTest(db, c.get('owner'), ai, (await body(c, zKey)).key)) })
+  app.get('/ai/models', async c => { const { db, ai } = c.get('deps'); return c.json(await pickable(db, c.get('owner'), ai)) })
   app.put('/settings', async c => {
     const s = await body(c, zSettings)
     Object.assign(s, { provider: 'auto', model: null, ai_consent: true })   // AI는 고르지 않고 늘 자동으로 정한다
@@ -265,7 +280,7 @@ export function createApp(makeDeps: (c: Context) => Deps | Promise<Deps>) {
     return c.json(s)
   })
 
-  app.post('/plan', async c => c.json(await planTurn(c, await body(c, z.object({ question: zQuestion, conversationId: zId.nullish(), topicId: zId.nullish() })))))
+  app.post('/plan', async c => c.json(await planTurn(c, await body(c, z.object({ question: zQuestion, conversationId: zId.nullish(), topicId: zId.nullish(), local: z.boolean().optional() })))))
   app.post('/readings/:id/followup', async c => {
     const r = await loadReading(c.get('deps').db, c.get('owner'), uuid(c))
     const { question } = await body(c, z.object({ question: zQuestion }))
@@ -383,7 +398,7 @@ export function createApp(makeDeps: (c: Context) => Deps | Promise<Deps>) {
   })
   app.post('/readings/:id/interpret', async c => {
     const id = uuid(c)
-    const b = await body(c, z.object({ style: zStyle.optional(), detail: zDetail.optional(), focus: zQuestion.nullish(), other: z.boolean().optional() }))
+    const b = await body(c, z.object({ style: zStyle.optional(), detail: zDetail.optional(), focus: zQuestion.nullish(), other: z.boolean().optional(), model: z.string().max(200).nullish(), local: z.boolean().optional() }))
     return c.json(await interpret(c, id, b))
   })
   app.post('/readings/:id/abandon', async c => {

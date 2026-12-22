@@ -13,6 +13,7 @@ import { ReadingPage } from './pages/Reading.tsx'
 import { Journal, TopicPage } from './pages/Journal.tsx'
 import { Cards, Physical, Stats } from './pages/Cards.tsx'
 import { Verify } from './pages/Verify.tsx'
+import { AiPage } from './pages/Ai.tsx'
 import { SettingsPage } from './pages/Settings.tsx'
 
 const TABS = [['/', '홈', House], ['/chat', '상담', MessageCircle], ['/journal', '일지', BookHeart], ['/cards', '도감', Layers], ['/settings', '설정', Gear]] as const
@@ -35,7 +36,7 @@ function App() {
           <Route path="/reading/:id" element={<ReadingPage />} />
           <Route path="/journal" element={<Journal />} /><Route path="/topic/:id" element={<TopicPage />} />
           <Route path="/cards" element={<Cards />} /><Route path="/stats" element={<Stats />} /><Route path="/physical" element={<Physical />} />
-          <Route path="/verify/:id" element={<Verify />} /><Route path="/settings" element={<SettingsPage />} />
+          <Route path="/verify/:id" element={<Verify />} /><Route path="/settings" element={<SettingsPage />} /><Route path="/ai" element={<AiPage />} />
           <Route path="*" element={<State mood="error" title="없는 페이지예요" />} />
         </Routes>
       </main>

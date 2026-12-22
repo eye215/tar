@@ -39,6 +39,7 @@ const list = z.array(z.string().trim().min(1).max(600)).max(10)
 export const zInterpretation = z.object({
   title: z.string().trim().min(1).max(120),
   summary: text,
+  /** 현재 상황 종합과 앞으로의 흐름. AI 해석에만 있다 */ situation: text.optional(), flow: text.optional(),
   keywords: z.array(z.string().min(1).max(40)).max(12),
   cards: z.array(z.object({
     cardId: z.string(), positionId: z.string(), orientation: zOrientation,
@@ -72,6 +73,7 @@ export type PickedCard = {
 export type InterpretationRow = {
   id: string; version: number; provider: string; model: string; style: Style; detail: Detail; focus: string | null
   result: Interpretation; source: 'ai' | 'local'; notice: string | null; created_at: string
+  /** 응답에 걸린 시간, 1순위가 아닌 모델이 대신 답했는지, 상담 종류 */ ms: number | null; fallback: boolean; task: string | null
 }
 export type Reading = {
   id: string; conversation_id: string; parent_id: string | null; question: string; reason: string; spread: Spread

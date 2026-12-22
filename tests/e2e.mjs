@@ -110,21 +110,37 @@ await check('CARD', '도감·통계·설정', async () => {
   await page.goto(URL_ + '/cards'); await page.getByRole('button', { name: /바보/ }).first().waitFor(); eq(await page.locator('li button').count(), 78); await shot('17-cards'); await page.getByRole('button', { name: /바보/ }).first().click(); await page.getByText('The Fool').waitFor(); await shot('18-card')
   await page.goto(URL_ + '/stats'); await page.getByText('카드 7장을 공개').waitFor(); await shot('19-stats')
   await page.goto(URL_ + '/settings'); await page.getByRole('heading', { name: 'AI 해석' }).waitFor(); await page.screenshot({ path: `${OUT}/20-settings.png`, fullPage: true })
-  eq(await page.getByRole('radio', { name: /Gemini|자동/ }).count(), 0); eq(await page.getByText('연결 안 됨').count(), 4)   // AI는 고르지 않는다
+  eq(await page.getByRole('radio', { name: /Gemini|자동/ }).count(), 0); await page.getByRole('link', { name: 'AI 관리' }).click(); await page.getByText('키 없음').first().waitFor(); eq([await page.getByText('키 없음').count(), await page.getByText('무료 확인 값 없음').count(), await page.getByText('바인딩 없음').count()], [2, 1, 1]); await page.goBack()   // AI는 고르지 않는다. 키가 없으면 그렇게 보인다
   const dl = page.waitForEvent('download'); await btn('내려받기').click(); const f = await (await dl).path()
   await page.locator('input[type=file]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: readFileSync(f) }); await btn('되살리기', { exact: true }).click(); await page.getByText('상담 0개').waitFor()
   await page.locator('input[type=file]').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: readFileSync(f).subarray(0, 500) }); await btn('되살리기', { exact: true }).click(); await page.getByText('손상된 파일').waitFor()
 })
-await check('AI2', '여러 AI 의견 비교 화면과 사용 현황', async () => {
+await check('AI2', 'AI 실패 시 직접 고르기, 여러 AI 비교, AI 관리 화면', async () => {
   // 화면만 본다: 실제 리딩 응답에 AI 해석 두 개가 있는 것처럼 바꿔 보여준다 (서버 동작은 api.test.ts에서 확인)
-  const p2 = await ctx.newPage(), models = ['nvidia/nemotron-3-super-120b', 'z-ai/glm-5.3:free']; let asked = null
-  await p2.route(`**/api/readings/${readingId}`, async r => { const res = await r.fetch(), b = await res.json(), it = b.interpretations.at(-1); b.interpretations = models.map((model, n) => ({ ...it, id: `x${n}`, version: n + 1, source: 'ai', provider: 'x', model })); await r.fulfill({ response: res, json: b }) })
-  await p2.route('**/interpret', r => { asked = r.request().postDataJSON(); return r.fulfill({ status: 503, json: { code: 'no_other_ai', message: '지금은 다른 AI의 의견을 받을 수 없어요.', retryable: true } }) })
-  await p2.route('**/api/ai/status', r => r.fulfill({ json: [{ provider: 'nvidia', label: 'NVIDIA', ready: true, ok: 4, fail: 0, ms: 8200, error: null }, { provider: 'openrouter', label: 'OpenRouter', ready: true, ok: 1, fail: 2, ms: 14000, error: 'rate_limited' }, { provider: 'gemini', label: 'Gemini', ready: true, ok: 0, fail: 0, ms: null, error: null }, { provider: 'cloudflare', label: 'Cloudflare AI', ready: false, ok: 0, fail: 0, ms: null, error: null }] }))
-  await p2.goto(`${URL_}/reading/${readingId}`); await p2.getByText('AI마다 이렇게 봤어요').waitFor()
-  await p2.getByRole('button', { name: /^Nemotron/ }).click(); await p2.getByText('AI 해석 (Nemotron)').waitFor(); await p2.getByText('AI마다 이렇게 봤어요').scrollIntoViewIfNeeded(); await p2.waitForTimeout(200); await p2.screenshot({ path: `${OUT}/21-compare.png` })
-  await p2.getByRole('button', { name: '다른 AI 의견' }).click(); await p2.getByRole('alert').waitFor(); eq(asked.other, true); await p2.getByRole('button', { name: '확인' }).click(); await p2.getByText('AI 해석 (Nemotron)').or(p2.getByText('AI 해석 (GLM)')).waitFor()
-  await p2.goto(URL_ + '/settings'); await p2.getByText('실패 2번').waitFor(); await p2.screenshot({ path: `${OUT}/22-ai-status.png`, fullPage: true }); await p2.close()
+  const p2 = await ctx.newPage(), models = ['nvidia/nemotron-3.5-super-vl:free', 'z-ai/glm-5.3:free']; let asked = []
+  await p2.route(`**/api/readings/${readingId}`, async r => { const res = await r.fetch(), b = await res.json(), it = b.interpretations.at(-1); b.interpretations = models.map((model, n) => ({ ...it, id: `x${n}`, version: n + 1, source: 'ai', provider: 'openrouter', model, ms: 8200, fallback: n === 1, task: 'read', result: { ...it.result, situation: '지금은 준비가 거의 끝난 상황이에요.', flow: '천천히 자리를 잡아가는 흐름이에요.' } })); await r.fulfill({ response: res, json: b }) })
+  await p2.route('**/interpret', r => { asked.push(r.request().postDataJSON()); return r.fulfill({ status: 503, json: { code: 'ai_failed', message: '무료 AI 2곳에 물어봤지만 답을 받지 못했어요. 마지막 이유: 무료 사용량이 가득 찼어요 (GLM 5.3)', retryable: true } }) })
+  await p2.route('**/api/ai/models', r => r.fulfill({ json: [{ key: 'gemini:gemini-3.6-flash', name: 'Gemini 3.6 Flash', provider: 'Google Gemini' }, { key: 'nvidia:nvidia/nemotron-3-ultra-550b', name: 'nemotron-3-ultra-550b', provider: 'NVIDIA' }] }))
+  const m = (provider, id, name, o = {}) => ({ key: `${provider}:${id}`, provider, id, name, family: 'x', context: 1000000, json: true, free: true, opt: false, why: '입력·출력 가격 0원', dead: false, on: true, roles: ['일반 해석'], ok: 0, fail: 0, ms: null, test: null, quality: null, ...o })
+  const pr = (provider, label, o = {}) => ({ provider, label, key: true, confirmed: true, ready: true, sync: { at: new Date().toISOString(), ok: true, count: 2, error: null }, todayOk: 3, todayFail: 1, error: null, lastTest: null, note: null, ...o })
+  await p2.route('**/api/ai/admin', r => r.fulfill({ json: {
+    tasks: { analyze: '질문 분석', read: '일반 해석' }, routes: { analyze: ['gemini-flash', 'nemotron-super'], read: ['gemini-flash', 'glm'] }, defaults: { analyze: ['gemini-flash'], read: ['gemini-flash'] }, families: { 'gemini-flash': 'Gemini Flash', 'nemotron-super': 'Nemotron Super', glm: 'GLM' },
+    providers: [pr('openrouter', 'OpenRouter', { error: '무료 사용량이 가득 찼어요', note: '오늘 이 앱에서 점검까지 12번 불렀어요 (무료 모델은 하루 50번까지)' }), pr('gemini', 'Google Gemini'), pr('cloudflare', 'Cloudflare AI', { key: false, ready: false, sync: null }), pr('nvidia', 'NVIDIA')],
+    off: [{ label: 'Mistral', key: true, why: '무료 플랜으로는 답변을 받을 수 없어 꺼 뒀어요.' }, { label: 'Groq', key: false, why: '가입 문제가 풀릴 때까지 꺼 뒀어요.' }],
+    models: [m('openrouter', 'nvidia/nemotron-3.5-super-vl:free', 'Nemotron 3.5 Super VL', { ok: 9, fail: 1, ms: 8200, test: { at: new Date().toISOString(), ok: true, ms: 2100, message: '답변까지 잘 와요' }, quality: { at: new Date().toISOString(), total: 84, parts: { korean: 13, understanding: 17, cards: 12, relations: 12, depth: 13, context: 8, json: 5, speed: 4 }, comment: '', judge: 'gemini-3.6-flash' } }),
+      m('gemini', 'gemini-3.6-flash', 'Gemini 3.6 Flash', { why: '공식 가격표의 무료 등급' }), m('gemini', 'gemini-4-hydrogen', 'Gemini 4 Hydrogen', { free: false, opt: true, on: false, roles: [], why: '무료 한도가 있는지 확인하지 못해 꺼 뒀어요. 테스트가 되면 켤 수 있어요' }), m('nvidia', 'nvidia/a-very-long-model-identifier-that-should-wrap-inside-the-row-without-overflow', '긴 이름 모델', { json: false, test: { at: new Date().toISOString(), ok: false, ms: null, message: '모델이 없어졌어요' } })] } }))
+  await p2.goto(`${URL_}/reading/${readingId}`); await p2.getByText('AI마다 이렇게 봤어요').waitFor(); await p2.getByText('앞으로의 흐름').waitFor()
+  await p2.getByRole('button', { name: /^Nemotron/ }).click(); await p2.getByText(/AI 해석 · OpenRouter · nvidia\/nemotron-3.5-super-vl:free · 일반 해석 · 8초 걸림/).waitFor()
+  await p2.getByRole('button', { name: /^GLM/ }).click(); await p2.getByText(/대신 답했어요/).waitFor()
+  await p2.getByRole('button', { name: '다른 AI로 해석' }).click(); await p2.getByRole('button', { name: /Gemini 3.6 Flash/ }).waitFor(); await p2.screenshot({ path: `${OUT}/21-pick.png` })
+  await p2.getByRole('button', { name: '알아서 다른 AI에게' }).click(); await p2.getByRole('alert').waitFor(); eq(asked.at(-1).other, true)
+  await p2.getByRole('alert').scrollIntoViewIfNeeded(); await p2.screenshot({ path: `${OUT}/22-failed.png` })
+  await p2.getByRole('button', { name: '기본 해석 보기' }).click(); await p2.waitForTimeout(200); eq([asked.at(-1).local, asked.at(-1).other], [true, undefined])
+  await p2.getByRole('button', { name: '다른 AI 고르기' }).click(); await p2.getByRole('button', { name: /nemotron-3-ultra-550b/ }).click(); await p2.waitForTimeout(200); eq(asked.at(-1).model, 'nvidia:nvidia/nemotron-3-ultra-550b')
+  await p2.getByRole('button', { name: '닫기' }).click(); await p2.getByText('AI마다 이렇게 봤어요').waitFor()
+  await p2.goto(URL_ + '/ai'); await p2.getByText('품질').first().waitFor(); await p2.getByText('꺼져 있는 모델 1개').click(); await p2.getByText('Gemini 4 Hydrogen').waitFor()
+  truthy(await p2.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'AI 관리 화면이 옆으로 넘침'); await p2.screenshot({ path: `${OUT}/23-ai-admin.png`, fullPage: true })
+  await p2.getByRole('button', { name: '바꾸기' }).first().click(); await p2.getByLabel('1순위').waitFor(); eq(await p2.getByLabel('1순위').inputValue(), 'gemini-flash'); await p2.close()
 })
 await check('Q24', '320/390/768/1440px에서 가로 넘침 없음', async () => {
   const conv = (await api('/conversations'))[0].id, topic = (await api('/topics')).items[0].id
@@ -146,6 +162,7 @@ await check('Q25', '키보드만으로 선택, 모션 감소', async () => {
   await page.goto(URL_); await page.getByLabel('고민을 편하게 적어주세요').fill('오늘 하루 어떤 마음으로 보낼까?'); await page.keyboard.press('Control+Enter')
   await page.getByRole('link', { name: '자리 보고 카드 섞기' }).focus(); await page.keyboard.press('Enter'); await btn('카드 섞기').focus(); await page.keyboard.press('Enter'); await page.getByText('0/1').waitFor()
   await slot(1).focus(); await page.keyboard.press('End'); eq(await page.evaluate(() => document.activeElement.dataset.slot), '78'); await page.keyboard.press('ArrowLeft'); await page.keyboard.press('Enter'); await page.getByText('1/1').waitFor()
+  await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => b.textContent.includes('이대로 확정') && !b.disabled))   // 선택이 저장된 뒤에야 눌린다
   await btn('이대로 확정').focus(); await page.keyboard.press('Enter'); await page.getByRole('button', { name: /공개하기/ }).focus(); await page.keyboard.press('Enter'); await page.getByText('카드별로 보기').waitFor()
 })
 await check('PWA', '오프라인 새로고침은 껍데기만, 상담 내용은 캐시에 없음', async () => {

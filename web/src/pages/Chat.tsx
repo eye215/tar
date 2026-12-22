@@ -16,11 +16,11 @@ export function ChatList() {
       : <State mood="listen" title="아직 나눈 이야기가 없어요"><Link to="/" className="btn-main mt-2">첫 상담 시작하기</Link></State>}</div></>
 }
 
-type Pending = { question: string; key: string; topicId?: string }
+type Pending = { question: string; key: string; topicId?: string; local?: boolean }
 export function Chat() {
   const { id } = useParams(), nav = useNavigate(), loc = useLocation(), toast = useToast()
   const conv = useQuery<Conversation>({ queryKey: ['conversation', id], queryFn: get(`/conversations/${id}`), enabled: !!id })
-  const [pending, setPending] = useState<Pending | null>(null), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState<'plan' | 'read' | null>(null)
+  const [pending, setPending] = useState<Pending | null>(null), [error, setError] = useState<string | null>(null), [aiDown, setAiDown] = useState(false), [busy, setBusy] = useState<'plan' | 'read' | null>(null)
   const draftKey = `draft:${id ?? 'new'}`, [text, setText] = useState(() => sessionStorage.getItem(draftKey) ?? '')
   const abort = useRef<AbortController | null>(null), end = useRef<HTMLDivElement>(null)
   const edit = (v: string) => { setText(v); v ? sessionStorage.setItem(draftKey, v) : sessionStorage.removeItem(draftKey) }
@@ -28,13 +28,13 @@ export function Chat() {
   const reread = useCallback(async (readingId: string, focus: string, convId: string) => {
     const ac = abort.current = new AbortController(); setBusy('read'); setError(null)
     try { await api('POST', `/readings/${readingId}/interpret`, { focus }, { key: newKey(), signal: ac.signal }) }
-    catch (e) { toast(messageOf(e)) } finally { setBusy(null); await qc.invalidateQueries({ queryKey: ['conversation', convId] }) }
+    catch (e) { toast(e instanceof ApiError && e.code === 'ai_failed' ? `${e.message} 카드 화면에서 다른 AI나 기본 해석을 고를 수 있어요.` : messageOf(e)) } finally { setBusy(null); await qc.invalidateQueries({ queryKey: ['conversation', convId] }) }
   }, [toast])
   const send = useCallback(async (p: Pending) => {
     const ac = new AbortController(); abort.current = ac
-    setPending(p); setError(null); setBusy('plan')
+    setPending(p); setError(null); setAiDown(false); setBusy('plan')
     try {
-      const r = await api('POST', '/plan', { question: p.question, conversationId: id ?? null, topicId: p.topicId ?? null }, { key: p.key, signal: ac.signal })
+      const r = await api('POST', '/plan', { question: p.question, conversationId: id ?? null, topicId: p.topicId ?? null, ...(p.local ? { local: true } : {}) }, { key: p.key, signal: ac.signal })
       void qc.invalidateQueries({ queryKey: ['conversations'] }); void qc.invalidateQueries({ queryKey: ['topics'] })
       if (!id) { nav(`/chat/${r.conversationId}`, { replace: true }); return }
       await qc.invalidateQueries({ queryKey: ['conversation', id] })
@@ -42,7 +42,7 @@ export function Chat() {
       if (r.action === 'reinterpret') await reread(r.readingId, p.question, id)
     } catch (e) {
       if (abort.current !== ac) return
-      setBusy(null); setError(e instanceof ApiError && e.code === 'aborted' ? '보내기를 멈췄어요. 적은 내용은 그대로 있어요.' : messageOf(e))
+      setAiDown(e instanceof ApiError && e.code === 'ai_failed'); setBusy(null); setError(e instanceof ApiError && e.code === 'aborted' ? '보내기를 멈췄어요. 적은 내용은 그대로 있어요.' : messageOf(e))
     }
   }, [id, nav, reread])
 
@@ -64,7 +64,7 @@ export function Chat() {
         {c?.deleted_at && <p className="panel">휴지통에 있는 상담이에요. 일지의 휴지통에서 되살리면 이어서 이야기할 수 있어요.</p>}
         {c?.messages.map((m, i) => <Bubble key={m.id} m={m} prev={c.messages[i - 1]} c={c} busy={!!busy} reread={reread} ask={q => void send({ question: q, key: newKey() })} />)}
         {pending && <><Mine>{pending.question}</Mine>
-          {error && <div role="alert" className="flex items-end gap-2"><Cat mood="error" size={52} className="shrink-0" /><div className="panel !p-4"><p>{error}</p><div className="mt-3 flex flex-wrap gap-2"><button className="btn-main" onClick={() => void send(pending)}><RotateCcw size={17} aria-hidden />다시 보내기</button><button className="btn-line" onClick={() => { edit(pending.question); setPending(null); setError(null); if (!id) { sessionStorage.setItem('draft:new', pending.question); nav('/', { replace: true }) } }}>고쳐 쓰기</button></div></div></div>}</>}
+          {error && <div role="alert" className="flex items-end gap-2"><Cat mood="error" size={52} className="shrink-0" /><div className="panel !p-4"><p>{error}</p><div className="mt-3 flex flex-wrap gap-2"><button className="btn-main" onClick={() => void send(pending)}><RotateCcw size={17} aria-hidden />다시 보내기</button>{aiDown && <button className="btn-soft" onClick={() => void send({ ...pending, local: true, key: newKey() })}>AI 없이 기본 규칙으로</button>}<button className="btn-line" onClick={() => { edit(pending.question); setPending(null); setError(null); if (!id) { sessionStorage.setItem('draft:new', pending.question); nav('/', { replace: true }) } }}>고쳐 쓰기</button></div></div></div>}</>}
         {busy && <div role="status" className="flex items-end gap-2"><Cat mood={busy === 'plan' ? 'think' : 'read'} size={52} className="shrink-0" /><p className="rounded-panel rounded-bl-md bg-berry px-4 py-3">{busy === 'plan' ? '어떤 자리를 펼칠지 고르고 있어요…' : '같은 카드를 다시 들여다보고 있어요…'}</p></div>}
         <div ref={end} className="scroll-mb-40" />
       </div>

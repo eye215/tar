@@ -38,7 +38,7 @@ export async function loadReadings(q: Q, owner: string, by: { conversation: stri
     usedSlots: used.filter(u => u.deck_id === r.deck_id && u.reading_id !== r.id).map(u => u.slot),
     interpretations: interps.filter(i => i.reading_id === r.id).map((i): InterpretationRow => ({
       id: i.id, version: i.version, provider: i.provider, model: i.model, style: i.style, detail: i.detail, focus: i.focus,
-      result: i.result, source: i.source, notice: i.notice, created_at: i.created_at,
+      result: i.result, source: i.source, notice: i.notice, created_at: i.created_at, ms: i.latency_ms ?? null, fallback: !!i.fallback, task: i.task ?? null,
     })),
   }))
 }
