@@ -39,9 +39,10 @@ export const ROUTES: Routes = {
   // 배열을 정하는 일은 기다리는 시간이 길면 안 된다. 실제 점검에서 1~3초 만에 답한 계열을 앞에 둔다
   analyze: ['gemini-flash-lite', 'gpt-oss-120b', 'gemini-flash', 'llama', 'nemotron-super'],
   spread: ['gemini-flash-lite', 'gpt-oss-120b', 'gemini-flash', 'llama', 'nemotron-super'],
-  read: ['gemini-flash', 'nemotron-super', 'qwen', 'gpt-oss-120b', 'gemma'],
-  deep: ['nemotron-ultra', 'glm', 'gpt-oss-120b', 'intellect', 'deepseek'],
-  chat: ['gemini-flash', 'nemotron-super', 'qwen', 'gpt-oss-120b', 'glm'],
+  // 풀이도 실제 점검에서 빨리 답한 계열부터 부른다. 생각이 길어 느린 계열(Nemotron, Qwen)은 뒤에 둔다
+  read: ['gpt-oss-120b', 'gemini-flash', 'gemini-flash-lite', 'llama', 'nemotron-super'],
+  deep: ['gpt-oss-120b', 'nemotron-ultra', 'gemini-flash', 'glm', 'nemotron-super'],
+  chat: ['gpt-oss-120b', 'gemini-flash', 'gemini-flash-lite', 'llama', 'nemotron-super'],
   review: ['nemotron-ultra', 'gemini-pro', 'glm', 'gpt-oss-120b', 'nemotron-super'],
   summary: ['gemini-flash-lite', 'gpt-oss-20b', 'nemotron-lightning', 'nemotron-nano', 'gemma'],
 }

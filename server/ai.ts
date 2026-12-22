@@ -20,7 +20,7 @@ export type { AiEnv, Task } from './catalog.ts'
 const DAILY_LIMIT = 200, MINUTE_LIMIT = 15, OPENROUTER_DAILY = 50, NEURON_DAILY = 9_000, MAX_TRIES = 5, OUT_TOKENS = 12_000, CF_OUT_TOKENS = 8_000
 
 /** 한 모델을 기다리는 시간과 전체 시간(초). 배열 고르기는 금방 끝나야 하고, 해석은 생각이 긴 모델도 기다려 준다. */
-const WAIT: Record<Task, [number, number]> = { analyze: [20, 45], spread: [20, 45], chat: [30, 70], summary: [30, 30], review: [45, 100], read: [60, 110], deep: [75, 110] }
+const WAIT: Record<Task, [number, number]> = { analyze: [20, 45], spread: [20, 45], chat: [30, 70], summary: [30, 30], review: [45, 100], read: [35, 90], deep: [50, 100] }
 const KEY_NAMES = { gemini: /GEMINI|GOOGLE_AI/, openrouter: /OPEN_?R/, nvidia: /NVIDIA/, mistral: /MISTRAL/, groq: /GROQ/ }
 /** 환경변수에서 키를 찾는다. GEMINI_API_KEY와 GEMINI_AI_API_KEY처럼 이름이 조금 달라도 받아들인다. 무료 확인 값은 AI_FREE_TIER_CONFIRMED 또는 FREE. */
 export function readAiEnv(env: Record<string, unknown>): AiEnv {
@@ -52,7 +52,27 @@ async function generate(env: AiEnv, m: Model, system: string, user: string, sign
   if (m.provider === 'cloudflare') {
     const stop = new Promise<never>((_, no) => signal.addEventListener('abort', () => no(signal.reason), { once: true }))
     let b: any
-    try { b = await Promise.race([env.ai!.run(m.id, { messages: [{ role: 'system', content: system }, { role: 'user', content: user }], max_tokens: CF_OUT_TOKENS, ...(m.json ? { response_format: { type: 'json_object' } } : {}) }), stop]) } catch (e) {
+    const ask = (stream: boolean) => Promise.race([env.ai!.run(m.id, { messages: [{ role: 'system', content: system }, { role: 'user', content: user }], max_tokens: CF_OUT_TOKENS, ...(stream ? { stream: true } : {}), ...(m.json ? { response_format: { type: 'json_object' } } : {}) }), stop])
+    try {
+      b = await ask(!!onText)
+      if (typeof b?.getReader === 'function') {   // 글자가 오는 대로 넘겨준다. 모델마다 조각 모양이 달라 아는 모양을 모두 읽는다
+        const rd = (b as ReadableStream<Uint8Array>).getReader(), dec = new TextDecoder(); let buf = '', acc = '', finish: string | undefined, usage: any
+        for (;;) {
+          const { done, value } = await Promise.race([rd.read(), stop]); if (done) break
+          buf += dec.decode(value, { stream: true })
+          for (let i; (i = buf.indexOf('\n')) >= 0;) {
+            const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1)
+            if (!line.startsWith('data:') || line.endsWith('[DONE]')) continue
+            let j: any; try { j = JSON.parse(line.slice(5)) } catch { continue }
+            const piece = j.choices?.[0]?.delta?.content ?? (j.type === 'response.output_text.delta' ? j.delta : j.response)
+            if (typeof piece === 'string' && piece) { acc += piece; onText!(clean(acc)) }
+            finish = j.choices?.[0]?.finish_reason ?? finish; usage = j.usage ?? j.response?.usage ?? usage
+          }
+        }
+        b = acc.trim() ? { response: acc, usage, choices: [{ finish_reason: finish }] } : await ask(false)   // 읽지 못한 모양이면 한 번에 받는다
+        if (acc.trim()) b.choices[0].message = { content: acc }
+      }
+    } catch (e) {
       if (signal.aborted) throw e
       const msg = String((e as Error).message)
       throw new AiFail(/neuron|allocation|limit|capacity|429/i.test(msg) ? 'rate_limited' : /not found|no such model|5007/i.test(msg) ? 'http_404' : /billing|payment|paid/i.test(msg) ? 'http_402' : 'cf_error')

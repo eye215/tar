@@ -257,6 +257,8 @@ describe('외부 AI', () => {
     return { ...f, v: await client(db, { ai: f.env }) }
   }
   const G = { gemini: 'SECRET-KEY' }
+  /** 문서에 적힌 처음 순서. 순서에 따라 달라지는 동작을 볼 때 쓴다 */
+  const OLD = { routes: { read: ['gemini-flash', 'nemotron-super', 'qwen', 'gpt-oss-120b', 'gemma'], deep: ['nemotron-ultra', 'glm', 'gpt-oss-120b', 'intellect', 'deepseek'], chat: ['gemini-flash', 'nemotron-super', 'qwen', 'gpt-oss-120b', 'glm'] } }
 
   it('Q17 무료로 확인된 모델만 부르고, 무료 확인이 없으면 부르지 않는다', async () => {
     const { v, asks } = await setup({ gemini: 'G', openrouter: 'O', nvidia: 'N' })
@@ -354,6 +356,7 @@ describe('외부 AI', () => {
   it('점검에 실패한 모델은 상담 때 건너뛰고, OpenRouter에서 한 모델만 붐비면 다른 모델은 그대로 부른다', async () => {
     const busy = () => new Response('{"error":{"message":"model is temporarily rate-limited upstream"}}', { status: 429 })
     const { v, asks } = await setup({ openrouter: 'O', gemini: 'G' }, a => a.model === 'gemini-3.6-flash' ? '' : a.model.includes('super-vl') ? busy() : good(a))
+    await v.ok('PUT', '/ai/prefs', OLD)
     expect(await v.ok('POST', '/ai/test', { key: 'gemini:gemini-3.6-flash' })).toMatchObject({ ok: false, code: 'empty' })
     expect(await v.ok('POST', '/ai/test', { key: 'openrouter:nvidia/nemotron-3.5-super-vl:free' })).toMatchObject({ ok: false, code: 'busy' })
     expect((await v.ok('POST', '/ai/test', { key: 'openrouter:z-ai/glm-5.3:free' })).ok).toBe(true)          // 옆 모델이 붐벼도 이 모델은 불러 본다
@@ -377,6 +380,21 @@ describe('외부 AI', () => {
     const ev2 = await lines(await bad.v.raw('POST', `/readings/${r2.id}/interpret`, { stream: true }))
     expect(ev2.at(-1)).toMatchObject({ t: 'error', code: 'ai_failed' }); expect((await bad.v.ok('GET', `/readings/${r2.id}`)).interpretations).toEqual([])
   })
+  it('Cloudflare AI도 글자가 오는 대로 넘기고, 모르는 모양이면 한 번에 받는다', async () => {
+    const calls: any[] = []
+    const cf = (shape: 'chat' | 'old' | 'odd') => ({ run: async (_m: string, a: any) => {
+      calls.push(a); const text = JSON.stringify(good({ plan: a.messages[0].content.includes('계획 담당'), system: a.messages[0].content, data: JSON.parse(a.messages[1].content.split('\n')[1]) } as any))
+      if (!a.stream) return { response: text, usage: { total_tokens: 5 } }
+      const half = Math.ceil(text.length / 2), parts = [text.slice(0, half), text.slice(half)]
+      return new Response(parts.map(t => `data: ${JSON.stringify(shape === 'chat' ? { choices: [{ delta: { content: t } }] } : shape === 'old' ? { response: t } : { weird: t })}\n\n`).join('') + 'data: [DONE]\n\n').body
+    } })
+    for (const shape of ['chat', 'old', 'odd'] as const) {
+      const { v } = await setup({}, undefined, { ai: cf(shape) as any, freeConfirmed: ['cloudflare'] }); const r = await v.draw('오늘 하루 어떨까?'); calls.length = 0
+      const res = await v.raw('POST', `/readings/${r.id}/interpret`, { stream: true }), ev: any[] = res.text.trim().split('\n').map(l => JSON.parse(l))
+      expect(ev.at(-1)).toEqual({ t: 'done' }); expect(ev.filter(e => e.t === 'd').length).toBe(shape === 'odd' ? 1 : 2); expect(calls.map(c => !!c.stream)).toEqual(shape === 'odd' ? [true, false] : [true])
+      expect((await v.ok('GET', `/readings/${r.id}`)).interpretations[0]).toMatchObject({ source: 'ai', provider: 'cloudflare' })
+    }
+  })
   it('품질 시험: 같은 질문과 카드로 해석을 받아 다른 계열 AI가 100점 만점으로 채점한다', async () => {
     const { v, asks } = await setup({ gemini: 'G', openrouter: 'O' })
     const q = await v.ok('POST', '/ai/quality', { key: 'gemini:gemini-3.6-flash' })
@@ -386,6 +404,7 @@ describe('외부 AI', () => {
   })
   it('다른 AI로 해석: 계열이 다른 AI나 직접 고른 모델에게 같은 카드를 묻는다', async () => {
     const { v } = await setup({ nvidia: 'N', openrouter: 'O' })
+    await v.ok('PUT', '/ai/prefs', OLD)
     const r = await v.draw('오늘 하루 어떨까?'), one = await v.ok('POST', `/readings/${r.id}/interpret`, {}); expect(one.source).toBe('ai')
     await v.ok('POST', `/readings/${r.id}/interpret`, { other: true })
     expect((await v.ok('GET', '/ai/models')).map((m: any) => m.key)).toContain('nvidia:meta/llama-4-scout')
@@ -405,6 +424,7 @@ describe('외부 AI', () => {
   })
   it('NVIDIA에 직접 연결해 최신 Nemotron으로 해석한다', async () => {
     const { v, asks } = await setup({ nvidia: 'SECRET-N' }, a => { expect(a.headers.get('authorization')).toBe('Bearer SECRET-N'); return '<think>{음}</think>' + JSON.stringify(good(a)) })
+    await v.ok('PUT', '/ai/prefs', OLD)
     const r = await v.draw('오늘 하루 어떨까?'), i = await v.ok('POST', `/readings/${r.id}/interpret`, {}); expect(i.source).toBe('ai')
     expect((await v.ok('GET', `/readings/${r.id}`)).interpretations[0].model).toBe('nvidia/nemotron-3.5-super-vl'); expect(asks.at(-1)!.model).toBe('nvidia/nemotron-3.5-super-vl')
     await v.ok('POST', `/readings/${r.id}/interpret`, { detail: 'deep' }); expect(asks.at(-1)!.model).toBe('nvidia/nemotron-3-ultra-550b')
