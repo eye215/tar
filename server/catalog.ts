@@ -36,8 +36,9 @@ export const TASKS = { analyze: '질문 분석', spread: '배열 만들기', rea
 export type Task = keyof typeof TASKS
 export type Routes = Record<Task, string[]>
 export const ROUTES: Routes = {
-  analyze: ['gemini-flash', 'nemotron-super', 'qwen', 'gpt-oss-120b', 'glm'],
-  spread: ['nemotron-super', 'gemini-flash', 'gpt-oss-120b', 'glm', 'qwen'],
+  // 배열을 정하는 일은 기다리는 시간이 길면 안 된다. 실제 점검에서 1~3초 만에 답한 계열을 앞에 둔다
+  analyze: ['gemini-flash-lite', 'gpt-oss-120b', 'gemini-flash', 'llama', 'nemotron-super'],
+  spread: ['gemini-flash-lite', 'gpt-oss-120b', 'gemini-flash', 'llama', 'nemotron-super'],
   read: ['gemini-flash', 'nemotron-super', 'qwen', 'gpt-oss-120b', 'gemma'],
   deep: ['nemotron-ultra', 'glm', 'gpt-oss-120b', 'intellect', 'deepseek'],
   chat: ['gemini-flash', 'nemotron-super', 'qwen', 'gpt-oss-120b', 'glm'],

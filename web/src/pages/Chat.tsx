@@ -3,16 +3,16 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, Heart, MoreVertical, Plus, RotateCcw, Send, Square } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import type { Conversation, Message, Reading } from '../../../shared/schema.ts'
-import { ApiError, api, get, messageOf, newKey, qc } from '../api.ts'
+import { ApiError, api, get, kept, messageOf, newKey, patient, qc } from '../api.ts'
 import { Cat } from '../Cat.tsx'
 import { CardBack, CardFace } from '../CardFace.tsx'
-import { Confirm, Dialog, Failed, Header, Loading, State, useToast } from '../ui.tsx'
-import { ConvRow, STATUS, type ConvItem } from './Home.tsx'
+import { Confirm, Dialog, Failed, Header, Loading, State, Wait, useToast } from '../ui.tsx'
+import { ConvRow, Waiting, STATUS, type ConvItem } from './Home.tsx'
 
 export function ChatList() {
   const list = useQuery<ConvItem[]>({ queryKey: ['conversations', 'all'], queryFn: get('/conversations?limit=50') })
   return <><Header title="상담"><Link to="/" className="btn-soft mr-2"><Plus size={18} aria-hidden />새 상담</Link></Header>
-    <div className="page">{list.error ? <Failed error={list.error} retry={() => list.refetch()} /> : !list.data ? <Loading /> : list.data.length ? <div className="-mx-3">{list.data.map(c => <ConvRow key={c.id} c={c} />)}</div>
+    <div className="page"><Waiting />{list.error ? <Failed error={list.error} retry={() => list.refetch()} /> : !list.data ? <Loading /> : list.data.length ? <div className="-mx-3">{list.data.map(c => <ConvRow key={c.id} c={c} />)}</div>
       : <State mood="listen" title="아직 나눈 이야기가 없어요"><Link to="/" className="btn-main mt-2">첫 상담 시작하기</Link></State>}</div></>
 }
 
@@ -22,32 +22,36 @@ export function Chat() {
   const conv = useQuery<Conversation>({ queryKey: ['conversation', id], queryFn: get(`/conversations/${id}`), enabled: !!id })
   const [pending, setPending] = useState<Pending | null>(null), [error, setError] = useState<string | null>(null), [aiDown, setAiDown] = useState(false), [busy, setBusy] = useState<'plan' | 'read' | null>(null)
   const draftKey = `draft:${id ?? 'new'}`, [text, setText] = useState(() => sessionStorage.getItem(draftKey) ?? '')
-  const abort = useRef<AbortController | null>(null), end = useRef<HTMLDivElement>(null)
+  const abort = useRef<AbortController | null>(null), end = useRef<HTMLDivElement>(null), alive = useRef(true), [hide, setHide] = useState(false), keep = `pending:${id ?? 'new'}`
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   const edit = (v: string) => { setText(v); v ? sessionStorage.setItem(draftKey, v) : sessionStorage.removeItem(draftKey) }
 
   const reread = useCallback(async (readingId: string, focus: string, convId: string) => {
     const ac = abort.current = new AbortController(); setBusy('read'); setError(null)
-    try { await api('POST', `/readings/${readingId}/interpret`, { focus }, { key: newKey(), signal: ac.signal }) }
+    setHide(false)
+    try { await patient(`/readings/${readingId}/interpret`, { focus }, { key: newKey(), signal: ac.signal }) }
     catch (e) { toast(e instanceof ApiError && e.code === 'ai_failed' ? `${e.message} 카드 화면에서 다른 AI나 기본 해석을 고를 수 있어요.` : messageOf(e)) } finally { setBusy(null); await qc.invalidateQueries({ queryKey: ['conversation', convId] }) }
   }, [toast])
   const send = useCallback(async (p: Pending) => {
     const ac = new AbortController(); abort.current = ac
-    setPending(p); setError(null); setAiDown(false); setBusy('plan')
+    setPending(p); setError(null); setAiDown(false); setBusy('plan'); setHide(false); kept.set(keep, p)
     try {
-      const r = await api('POST', '/plan', { question: p.question, conversationId: id ?? null, topicId: p.topicId ?? null, ...(p.local ? { local: true } : {}) }, { key: p.key, signal: ac.signal })
-      void qc.invalidateQueries({ queryKey: ['conversations'] }); void qc.invalidateQueries({ queryKey: ['topics'] })
+      const r = await patient('/plan', { question: p.question, conversationId: id ?? null, topicId: p.topicId ?? null, ...(p.local ? { local: true } : {}) }, { key: p.key, signal: ac.signal })
+      kept.drop(keep); void qc.invalidateQueries({ queryKey: ['conversations'] }); void qc.invalidateQueries({ queryKey: ['topics'] })
+      if (!alive.current) { if (id) void qc.invalidateQueries({ queryKey: ['conversation', id] }); return }   // 다른 화면에 가 있으면 끌고 오지 않는다
       if (!id) { nav(`/chat/${r.conversationId}`, { replace: true }); return }
       await qc.invalidateQueries({ queryKey: ['conversation', id] })
       setPending(null); setBusy(null)
       if (r.action === 'reinterpret') await reread(r.readingId, p.question, id)
     } catch (e) {
-      if (abort.current !== ac) return
+      kept.drop(keep); if (abort.current !== ac) return
       setAiDown(e instanceof ApiError && e.code === 'ai_failed'); setBusy(null); setError(e instanceof ApiError && e.code === 'aborted' ? '보내기를 멈췄어요. 적은 내용은 그대로 있어요.' : messageOf(e))
     }
-  }, [id, nav, reread])
+  }, [id, nav, reread, keep])
 
   // 홈에서 넘어온 첫 질문. 같은 키를 쓰므로 두 번 실행돼도 상담은 하나만 만들어진다.
-  const first = !id ? (loc.state as Pending | null) : null
+  // 보내 놓고 나갔다 온 질문도 같은 키로 이어 받는다
+  const [first] = useState<Pending | null>(() => (!id ? loc.state as Pending | null : null) ?? kept.get<Pending>(keep))
   useEffect(() => { if (first) void send(first) }, [first, send])
   const count = conv.data?.messages.length
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [count, pending, busy])
@@ -65,7 +69,8 @@ export function Chat() {
         {c?.messages.map((m, i) => <Bubble key={m.id} m={m} prev={c.messages[i - 1]} c={c} busy={!!busy} reread={reread} ask={q => void send({ question: q, key: newKey() })} />)}
         {pending && <><Mine>{pending.question}</Mine>
           {error && <div role="alert" className="flex items-end gap-2"><Cat mood="error" size={52} className="shrink-0" /><div className="panel !p-4"><p>{error}</p><div className="mt-3 flex flex-wrap gap-2"><button className="btn-main" onClick={() => void send(pending)}><RotateCcw size={17} aria-hidden />다시 보내기</button>{aiDown && <button className="btn-soft" onClick={() => void send({ ...pending, local: true, key: newKey() })}>AI 없이 기본 규칙으로</button>}<button className="btn-line" onClick={() => { edit(pending.question); setPending(null); setError(null); if (!id) { sessionStorage.setItem('draft:new', pending.question); nav('/', { replace: true }) } }}>고쳐 쓰기</button></div></div></div>}</>}
-        {busy && <div role="status" className="flex items-end gap-2"><Cat mood={busy === 'plan' ? 'think' : 'read'} size={52} className="shrink-0" /><p className="rounded-panel rounded-bl-md bg-berry px-4 py-3">{busy === 'plan' ? '어떤 자리를 펼칠지 고르고 있어요…' : '같은 카드를 다시 들여다보고 있어요…'}</p></div>}
+        <Wait open={!!busy && !hide} mood={busy === 'read' ? 'read' : 'think'} text={busy === 'read' ? '같은 카드를 다시 들여다보고 있어요…' : '어떤 자리를 펼칠지 고르고 있어요…'} onStop={() => abort.current?.abort()} onHide={() => setHide(true)} />
+        {busy && hide && <div role="status" className="flex items-end gap-2"><Cat mood={busy === 'plan' ? 'think' : 'read'} size={52} className="shrink-0" /><p className="rounded-panel rounded-bl-md bg-berry px-4 py-3">{busy === 'plan' ? '어떤 자리를 펼칠지 고르고 있어요… 길어도 1분 안에 끝나요' : '같은 카드를 다시 들여다보고 있어요…'}</p></div>}
         <div ref={end} className="scroll-mb-40" />
       </div>
       {!c?.deleted_at && <form className="sticky bottom-[calc(60px+env(safe-area-inset-bottom))] border-t border-line bg-[#FFF9EE] md:bottom-0" onSubmit={e => { e.preventDefault(); submit() }}>

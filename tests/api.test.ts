@@ -380,6 +380,7 @@ describe('외부 AI', () => {
   })
   it('자동: 다 쓴 곳은 건너뛰고 다음 회사로 넘어가며 카드는 그대로다', async () => {
     const { v, asks } = await setup({ nvidia: 'N', openrouter: 'O', gemini: 'G' }, a => a.p === 'gemini' ? good(a) : new Response('{"error":{"message":"Rate limit exceeded: free-models-per-min"}}', { status: 429 }))
+    await v.ok('PUT', '/ai/prefs', { routes: { spread: ['nemotron-super'] } })
     const r = await v.draw('오늘 하루 어떨까?'); expect(asks.map(a => a.p)).toEqual(['openrouter', 'nvidia', 'gemini'])
     asks.length = 0
     await v.ok('POST', `/readings/${r.id}/interpret`, { detail: 'deep' }); expect(asks.map(a => a.p)).toEqual(['gemini'])    // 방금 가득 찬 두 곳은 다시 두드리지 않는다

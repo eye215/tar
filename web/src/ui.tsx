@@ -39,6 +39,19 @@ export function Dialog({ open, onClose, title, children }: { open: boolean; onCl
     </dialog>
   )
 }
+/** 오래 걸리는 일을 기다리는 동안 띄우는 창. 닫아도 일은 계속된다. */
+export function Wait({ open, mood, text, onStop, onHide }: { open: boolean; mood: 'think' | 'read'; text: string; onStop: () => void; onHide: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null), [sec, setSec] = useState(0)
+  useEffect(() => { const d = ref.current!; if (open && !d.open) d.showModal(); if (!open && d.open) d.close() }, [open])
+  useEffect(() => { if (!open) return; setSec(0); const t = setInterval(() => setSec(s => s + 1), 1000); return () => clearInterval(t) }, [open])
+  return (
+    <dialog ref={ref} onCancel={e => { e.preventDefault(); onHide() }} aria-label="기다리는 중" className="w-[min(88vw,360px)] rounded-panel bg-paper p-0">
+      {open && <div className="flex flex-col items-center gap-2 p-6 text-center"><Cat mood={mood} size={112} /><p role="status" className="font-title text-[18px]">{text}</p>
+        <p className="text-[14px] text-soft tabular-nums">{sec}초째 · 보통 1분 안에 끝나요</p><p className="text-[14px] text-soft">다른 화면에 다녀와도 이어서 받아요.</p>
+        <div className="mt-2 flex gap-2"><button className="btn-line" onClick={onStop}>중단</button><button className="btn-soft" onClick={onHide}>창 닫고 기다리기</button></div></div>}
+    </dialog>
+  )
+}
 /** 되돌릴 수 없는 일을 하기 전에 묻는다 */
 export function Confirm({ open, title, body, action, onYes, onClose, busy }: { open: boolean; title: string; body: string; action: string; onYes: () => void; onClose: () => void; busy?: boolean }) {
   return <Dialog open={open} onClose={onClose} title={title}><p>{body}</p><div className="mt-5 flex justify-end gap-2"><button className="btn-line" onClick={onClose}>그만두기</button><button className="btn-main" disabled={busy} onClick={onYes}>{action}</button></div></Dialog>

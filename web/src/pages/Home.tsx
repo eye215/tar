@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Send } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
-import { api, day, get, messageOf, newKey, qc } from '../api.ts'
+import { api, day, get, kept, messageOf, newKey, qc } from '../api.ts'
 import { Cat } from '../Cat.tsx'
 
 export function Login() {
@@ -24,6 +24,11 @@ export function Login() {
 }
 export const STATUS: Record<string, string> = { planned: '섞기 전', selecting: '카드 고르는 중', locked: '공개 전', revealed: '해석 전', interpreting: '해석 중', completed: '해석 완료', sealed: '덱 확인 완료', abandoned: '멈춤' }
 export type ConvItem = { id: string; title: string; summary: string; favorite: boolean; updated_at: string; topic_id: string; topic_title: string; status: string | null }
+/** 답을 기다리다 나간 질문이 있으면 돌아갈 길을 보여준다 */
+export function Waiting() {
+  const p = kept.get<{ question: string }>('pending:new')
+  return p ? <Link to="/chat/new" className="panel mb-4 block !bg-berry"><b className="font-title">답을 기다리는 질문이 있어요</b><span className="mt-1 line-clamp-2 block text-[14px]">{p.question}</span><span className="mt-1 block text-[14px] underline">눌러서 이어 보기</span></Link> : null
+}
 export function ConvRow({ c }: { c: ConvItem }) {
   return <Link to={`/chat/${c.id}`} className="block rounded-card px-3 py-3 hover:bg-lav/40"><span className="flex items-baseline gap-2"><b className="min-w-0 flex-1 truncate font-title text-[17px] font-normal">{c.title}</b><span className="shrink-0 text-[13px] text-soft">{day(c.updated_at)}</span></span><span className="block truncate text-[14px] text-soft">{c.status ? `${STATUS[c.status]}${c.summary ? ' · ' : ''}` : ''}{c.summary}</span></Link>
 }
@@ -47,6 +52,7 @@ export function Home() {
             onChange={e => { setQ(e.target.value); sessionStorage.setItem('draft:new', e.target.value) }} onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) go(q) }} />
           <button className="btn-main mt-3 w-full" disabled={!q.trim()}><Send size={18} aria-hidden />물어보기</button>
         </form>
+        <div className="mt-3"><Waiting /></div>
         <div className="mt-3 flex flex-wrap gap-2">{EXAMPLES.map(x => <button key={x} className="toggle !text-[14px]" onClick={() => { setQ(x); document.getElementById('q')!.focus() }}>{x}</button>)}</div>
         <section className="mt-8"><h2 className="mb-1">최근 상담</h2>
           {recent.error ? <p className="text-soft">{messageOf(recent.error)} <button className="min-h-11 underline" onClick={() => recent.refetch()}>다시 불러오기</button></p>
