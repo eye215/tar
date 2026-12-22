@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, ChevronFirst, ChevronLast, Copy, MessageCircle, RotateCcw, ShieldCheck, Shuffle, Sparkles, Square, X } from 'lucide-react'
 import { motion } from 'motion/react'
@@ -82,13 +82,41 @@ function SpreadEditor({ r, save, busy }: { r: Reading; save: (s: Spread) => void
 }
 
 const CARD_W = 72, STEP = 54
+/** 배열 전체에서 지금 고르는 자리가 어디인지 보여주는 작은 지도 */
+function MiniSpread({ spread, now }: { spread: Spread; now: number }) {
+  const cols = Math.max(...spread.positions.map(p => p.x)) + 1, rows = Math.max(...spread.positions.map(p => p.y)) + 1, h = rows > 4 ? 7 : rows > 2 ? 11 : 15
+  return <div aria-hidden className="grid shrink-0 gap-[3px]" style={{ gridTemplateColumns: `repeat(${cols}, ${h * .7}px)`, gridAutoRows: h }}>
+    {spread.positions.map((p, i) => <span key={p.id} data-mini={i} style={{ gridColumn: p.x + 1, gridRow: p.y + 1 }} className={`rounded-[2px] ${i === now ? 'bg-up outline-2 outline-offset-1 outline-up' : i < now ? 'bg-point' : 'border border-point'}`} />)}
+  </div>
+}
+/** 78장 중 화면에 보이는 구간. 누르거나 끌면 그 위치로 옮긴다. */
+function DeckBar({ deck, slots, used }: { deck: RefObject<HTMLDivElement | null>; slots: number[]; used: Set<number> }) {
+  const win = useRef<HTMLSpanElement>(null), text = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    const el = deck.current!, draw = () => {
+      const at = (x: number) => Math.min(78, Math.max(1, Math.round((x - 16) / STEP) + 1)), a = at(el.scrollLeft), b = Math.max(a, at(el.scrollLeft + el.clientWidth - STEP))
+      win.current!.style.left = `${(a - 1) / 78 * 100}%`; win.current!.style.width = `${(b - a + 1) / 78 * 100}%`; text.current!.textContent = `78장 중 ${a}~${b}번째`
+    }
+    draw(); el.addEventListener('scroll', draw, { passive: true }); addEventListener('resize', draw)
+    return () => { el.removeEventListener('scroll', draw); removeEventListener('resize', draw) }
+  }, [deck])
+  const go = (e: PointerEvent<HTMLDivElement>) => { const r = e.currentTarget.getBoundingClientRect(), el = deck.current!; el.scrollLeft = (e.clientX - r.left) / r.width * (STEP * 78 + 32) - el.clientWidth / 2 }
+  return <div className="min-w-0 flex-1 px-1">
+    <p ref={text} className="text-center text-[14px] tabular-nums" />
+    <div aria-hidden data-deckbar className="flex h-6 touch-none items-center" onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); go(e) }} onPointerMove={e => { if (e.buttons) go(e) }}>
+      <div className="relative h-2.5 w-full rounded-full bg-paper"><span ref={win} className="absolute inset-y-0 rounded-full bg-point" />
+        {[...used].map(n => <span key={n} className="absolute top-1/2 size-1 -translate-y-1/2 rounded-full bg-soft/60" style={{ left: `${(n - .5) / 78 * 100}%` }} />)}
+        {slots.map(n => <span key={n} className="absolute top-1/2 size-2 -translate-1/2 rounded-full bg-up" style={{ left: `${(n - .5) / 78 * 100}%` }} />)}</div>
+    </div>
+  </div>
+}
 function Deck({ r }: { r: Reading }) {
   const need = r.spread.positions.length, toast = useToast(), { busy, run } = useAction(r)
   const saved = useMemo(() => r.cards.map(c => c.slot!), [r.cards])
   const [slots, setSlots] = useState<number[]>(() => { try { return JSON.parse(sessionStorage.getItem(`sel:${r.id}`)!) ?? saved } catch { return saved } })
   const [active, setActive] = useState<number | null>(null), [failed, setFailed] = useState<string | null>(null), [focus, setFocus] = useState(1), [quit, setQuit] = useState(false)
   const used = useMemo(() => new Set(r.usedSlots), [r.usedSlots])
-  const deck = useRef<HTMLDivElement>(null), version = useRef(r.version), want = useRef<number[] | null>(null), flying = useRef(false)
+  const seats = useRef<HTMLOListElement>(null), deck = useRef<HTMLDivElement>(null), version = useRef(r.version), want = useRef<number[] | null>(null), flying = useRef(false)
   version.current = Math.max(version.current, r.version)
 
   // 화면은 바로 바꾸고, 저장은 한 번에 하나씩 최신 상태만 보낸다.
@@ -119,6 +147,7 @@ function Deck({ r }: { r: Reading }) {
     const el = deck.current!, f = (e: WheelEvent) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { el.scrollLeft += e.deltaY; e.preventDefault() } }
     el.addEventListener('wheel', f, { passive: false }); return () => el.removeEventListener('wheel', f)
   }, [])
+  useEffect(() => { const ol = seats.current!, li = ol.children[Math.min(slots.length, need - 1)] as HTMLElement; ol.scrollTo({ left: li.offsetLeft - ol.clientWidth / 2 + li.clientWidth / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }, [slots.length, need])   // 지금 고를 자리가 늘 보이게
   const tap = (n: number) => { if (slots.includes(n)) change(slots.filter(s => s !== n)); else if (slots.length < need) change([...slots, n]); else toast(`${need}장을 모두 골랐어요. 바꾸려면 고른 카드를 먼저 빼주세요`) }
   const move = (n: number) => { const t = Math.min(78, Math.max(1, n)); setFocus(t); deck.current!.querySelector<HTMLElement>(`[data-slot="${t}"]`)?.focus() }
   const swap = (d: number) => { const i = active!, j = i + d, s = [...slots]; [s[i], s[j]] = [s[j]!, s[i]!]; change(s); setActive(j) }
@@ -129,9 +158,9 @@ function Deck({ r }: { r: Reading }) {
   return (
     <div className="pt-4 pb-6">
       <div className="mx-auto max-w-2xl px-4">
-        <div className="flex items-baseline justify-between gap-3"><h2>{next ? `${next.label} 카드를 골라주세요` : '모두 골랐어요'}</h2><p aria-live="polite" className="shrink-0 font-title text-[20px] tabular-nums">{slots.length}/{need}</p></div>
+        <div className="flex items-baseline justify-between gap-3"><h2>{next ? `${next.label} 카드를 골라주세요` : '모두 골랐어요'}</h2><div className="flex shrink-0 items-center gap-3 self-start pt-1">{need > 1 && <MiniSpread spread={r.spread} now={slots.length} />}<p aria-live="polite" className="font-title text-[20px] leading-none tabular-nums">{slots.length}/{need}</p></div></div>
         <p className="text-[14px] text-soft">{next ? next.purpose : '순서를 바꾸거나 빼려면 고른 카드를 눌러주세요.'}</p>
-        <ol className="deck -mx-1 mt-2 flex gap-2 overflow-x-auto overflow-y-hidden px-1 pt-1 pb-2">
+        <ol ref={seats} className="deck relative -mx-1 mt-2 flex gap-2 overflow-x-auto overflow-y-hidden px-1 pt-1 pb-2">
           {r.spread.positions.map((p, i) => <li key={p.id} className="w-[60px] shrink-0 text-center">
             {slots[i] ? <button className={`block w-full rounded-[9px] ${active === i ? 'ring-3 ring-up' : ''}`} aria-pressed={active === i} aria-label={`${i + 1}번째 ${p.label}, ${slots[i]}번 위치 카드. 누르면 순서를 바꾸거나 뺄 수 있어요`} onClick={() => setActive(active === i ? null : i)}><motion.span className="block" key={slots[i]} initial={{ y: 26, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: .18 }}><CardBack /></motion.span></button>
               : <div className={`flex aspect-[2/3] items-center justify-center rounded-[9px] border-2 border-dashed font-title ${i === slots.length ? 'border-up' : 'border-point text-soft'}`}>{i + 1}</div>}
@@ -143,7 +172,7 @@ function Deck({ r }: { r: Reading }) {
         </div>
       </div>
       <div className="mt-1 bg-lav/70 py-3">
-        <div className="mx-auto flex max-w-2xl items-center justify-between px-4"><button className="icon-btn" aria-label="덱 처음으로" onClick={() => jump(0)}><ChevronFirst /></button><p className="text-center text-[14px]">옆으로 넘겨 78장을 모두 볼 수 있어요</p><button className="icon-btn" aria-label="덱 끝으로" onClick={() => jump(1e6)}><ChevronLast /></button></div>
+        <div className="mx-auto flex max-w-2xl items-center justify-between px-4"><button className="icon-btn" aria-label="덱 처음으로" onClick={() => jump(0)}><ChevronFirst /></button><DeckBar deck={deck} slots={slots} used={used} /><button className="icon-btn" aria-label="덱 끝으로" onClick={() => jump(1e6)}><ChevronLast /></button></div>
         <div ref={deck} role="group" aria-label="카드 덱 78장. 화살표 키로 옮기고 엔터로 고를 수 있어요" className="deck overflow-x-auto overflow-y-hidden pt-7 pb-3" onScroll={e => sessionStorage.setItem(`scroll:${r.id}`, String(e.currentTarget.scrollLeft))}
           onKeyDown={e => { const d = { ArrowRight: focus + 1, ArrowLeft: focus - 1, Home: 1, End: 78, PageDown: focus + 10, PageUp: focus - 10 }[e.key]; if (d !== undefined) { e.preventDefault(); move(d) } }}>
           <div className="relative mx-4" style={{ width: STEP * 77 + CARD_W, height: CARD_W * 1.5 + 22 }}>

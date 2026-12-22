@@ -121,9 +121,10 @@ async function planTurn(c: C, a: { question: string; conversationId?: string | n
   let plannedBy = 'local'
   const noDraw = !crisis && /뽑지\s*(마|말|않)|재추출|카드\s*없이/.test(question)
   if (!crisis) {
-    const p = await planWithAi(aiBase, { question: pendingQuestion ? `${pendingQuestion}\n(추가 설명) ${question}` : question, canReuse: done.length > 0, remaining, history })
+    const { value: p, reason: why } = await planWithAi(aiBase, { question: pendingQuestion ? `${pendingQuestion}\n(추가 설명) ${question}` : question, canReuse: done.length > 0, remaining, history })
     // 재추출 금지 요청과 명확화 1회 제한은 모델 판단보다 우선한다
     if (p && !(noDraw && p.spread) && !(pendingQuestion && p.action === 'clarify')) { plan = p; plannedBy = 'ai' }
+    else if (!p && s.provider !== 'local' && plan.spread) plan = { ...plan, reason: `${plan.reason} (AI를 쓰지 못해 앱의 기본 규칙으로 골랐어요. ${why})` }
   }
 
   let reply: string | null = crisis ? CRISIS_MESSAGE : null

@@ -32,14 +32,14 @@ const fromPreset = (id: string): Spread => {
   if (p.layout !== 'grid') return { name: p.name, layout: p.layout, positions: p.positions.map(x => ({ ...x, purpose: purpose(x.label) })) }
   return buildSpread(p.name, p.positions.map(x => x.label))
 }
-function resize(s: Spread, n: number): Spread {
+function resize(s: Spread, n: number, first: string[] = []): Spread {
   const labels = s.positions.map(p => p.label)
   if (n < labels.length) {
     // 줄일 때는 '조언'처럼 마무리 역할인 마지막 자리를 남긴다
     const last = labels.at(-1)!
     return buildSpread(`${s.name} (${n}장)`, n === 1 ? [labels[0]!] : [...labels.slice(0, n - 1), last])
   }
-  for (const e of EXTRA) { if (labels.length >= n) break; if (!labels.includes(e)) labels.splice(-1, 0, e) }
+  for (const e of [...first, ...EXTRA]) { if (labels.length >= n) break; if (!labels.includes(e)) labels.splice(-1, 0, e) }
   return buildSpread(`${s.name} (${n}장)`, labels)
 }
 
@@ -67,11 +67,20 @@ const DOMAIN: [string, RegExp][] = [
   ['partner', /동업|파트너십|공동\s*창업/], ['deal', /계약|협상|입찰|거래처/], ['compete', /경쟁|라이벌/],
   ['job', /이직|취업|면접|퇴사|입사|직장|회사|커리어|진로|승진/],
   ['money', /돈|금전|재정|투자|주식|코인|대출|빚|재물|월급|저축|부동산/],
-  ['project', /프로젝트|사업|창업|시험|공부|합격|논문|작업|준비\s*중/],
+  ['project', /프로젝트|사업|창업|시험|공부|합격|논문|작업|준비\s*중|개발|출시|런칭|외주|납품|고객사|클라이언트|포트폴리오/],
   ['health', /건강|병원|아프|수술|치료|검사\s*결과/], ['shadow', /그림자|숨은\s*감정|트라우마/],
   ['inner', /마음|불안|우울|외로|자존감|지쳤|무기력|나는\s*누구|내면|감정/],
 ]
-export function domainOf(q: string) { return DOMAIN.find(([, re]) => re.test(q))?.[0] ?? null }
+/** 질문 전체에서 가장 많이 말한 주제를 고른다. 실제로 묻는 문장은 세 배로 치고, 비기면 위의 순서를 따른다. */
+export function domainOf(q: string) {
+  const asks = q.split(/[.?!\n]+/).filter(s => /앞으로|어떻게|어떨|될까|할까|궁금|알고\s*싶|봐\s*줘|해석|리딩|타로|전개/.test(s)).join('\n')
+  const count = (s: string, re: RegExp) => s.match(new RegExp(re.source, 'g'))?.length ?? 0
+  let best: string | null = null, top = 0
+  for (const [name, re] of DOMAIN) { const n = count(q, re) + count(asks, re) * 2; if (n > top) { best = name; top = n } }
+  return best
+}
+/** 일에 대한 긴 질문은 직접 언급한 걱정을 자리로 만든다. */
+const WORK: [string, RegExp][] = [['본업과의 균형', /본업|병행/], ['함께하는 사람과의 협업', /협업|동업|팀원|파트너|같이\s*(일|하)/], ['고객과의 조율', /고객|클라이언트|요구\s*사항/], ['수익과 보상', /수익|매출|보수|돈/], ['일정과 완성도', /일정|기한|마감|완성/]]
 
 const cleanOption = (s: string) => clip(s.trim().replace(/^(나는|저는|내가|제가|지금|혹시)\s+/, '').replace(/["'?]/g, '').split(/\s+/).slice(-3).join(' '), 14)
 export function choicesOf(q: string): string[] | null {
@@ -129,8 +138,9 @@ function newSpread(q: string): { spread: Spread; reason: string } {
     else { spread = fromPreset('spread_04'); reason = '상황과 걸림돌, 조언만 간결하게 볼게요.' }
     // 길거나 여러 갈래인 질문은 역할을 더한다
     const load = (q.match(/[?？]/g)?.length ?? 0) + (q.match(/그리고|하지만|그런데|근데|또한|게다가/g)?.length ?? 0) + Math.floor(q.length / 120)
-    if (!n && load >= 2) {
-      spread = { ...resize(spread, Math.min(15, spread.positions.length + Math.min(3, load - 1))), name: `${spread.name} 확장` }
+    const said = domain === 'project' && q.length > 150 ? WORK.filter(([, re]) => re.test(q)).map(([l]) => l) : []
+    if (!n && (load >= 2 || said.length)) {
+      spread = { ...resize(spread, Math.min(15, spread.positions.length + Math.max(said.length, Math.min(3, load - 1))), said), name: `${spread.name} 확장` }
       reason += ' 이야기가 여러 갈래라 자리를 조금 더 넓혔어요.'
     }
   }
@@ -144,7 +154,9 @@ export function planLocal(ctx: PlanContext): Plan {
   if (ctx.pendingQuestion) return { action: 'new', clarification: null, ...newSpread(`${ctx.pendingQuestion} ${q}`) }
   if (RE.thanks.test(q)) return { action: 'chat', reason: '가벼운 인사', ...none }
   const noDraw = RE.noDraw.test(q)
-  if (ctx.hasReading) {
+  // 상황을 새로 길게 적었으면 '종합적으로', '더 구체적' 같은 말이 섞여 있어도 새 질문으로 본다
+  const story = q.length > 200 && !noDraw && !/지난\s*(리딩|번)|이전\s*리딩|같은\s*카드/.test(q)
+  if (ctx.hasReading && !story) {
     if (RE.compare.test(q)) return { action: 'compare', reason: '지난 리딩을 함께 정리', ...none }
     if (noDraw) return { action: 'reinterpret', reason: '카드를 새로 뽑지 않고 같은 카드로 다시 읽기', ...none }
     if (RE.fresh.test(q)) return { action: 'new', clarification: null, ...newSpread(q) }
@@ -155,7 +167,7 @@ export function planLocal(ctx: PlanContext): Plan {
     }
     if (RE.reinterpret.test(q)) return { action: 'reinterpret', reason: '같은 카드를 질문에 맞춰 다시 읽기', ...none }
     if (isVague(q)) return { action: 'reinterpret', reason: '앞선 카드로 답할 수 있는 질문', ...none }
-  } else if (noDraw) return { action: 'chat', reason: '카드 없이 대화', ...none }
+  } else if (!ctx.hasReading && noDraw) return { action: 'chat', reason: '카드 없이 대화', ...none }
   if (isVague(q)) return { action: 'clarify', reason: '질문의 주제를 알면 자리를 더 잘 고를 수 있음', spread: null, clarification: '어떤 일에 대한 고민인지 조금만 더 들려줄래요? 예를 들면 관계, 일, 돈, 마음 중 무엇에 가까운지, 가장 알고 싶은 한 가지는 무엇인지요.' }
   return { action: 'new', clarification: null, ...newSpread(q) }
 }

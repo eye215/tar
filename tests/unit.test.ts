@@ -135,3 +135,17 @@ describe('Supabase 로그인 오류 구분', () => {
     expect(await run(200, { user: { id: 'u', email: 'a@b.c' } })).toEqual({ id: 'u', email: 'a@b.c' })
   })
 })
+
+describe('긴 질문의 주제', () => {
+  const long = `현재 나는 본업으로 회사 일을 하면서 지인과 개인 프로젝트를 진행하고 있다. 고객사의 서비스를 개발하는 프로젝트이고, 커리어와 개인 사업, 포트폴리오로 이어지기를 기대한다.
+다만 본업과 병행해야 한다는 점, 개발 난이도, 고객사의 추가 요구사항, 수익성, 지인과의 협업 관계, 일정 내 완성 가능성 등이 걱정된다.
+앞으로 이 프로젝트가 어떤 흐름으로 전개될지 종합적으로 타로 리딩을 받고 싶다. 긍정적인 가능성뿐 아니라 예상되는 어려움, 내가 취해야 할 태도와 전략까지 균형 있게 해석해 줘.`
+  it('협업 관계를 언급해도 프로젝트 배열을 고르고, 말한 걱정을 자리로 만든다', () => {
+    for (const hasReading of [false, true]) {
+      const p = planLocal({ question: long, hasReading, pendingQuestion: null }), labels = p.spread!.positions.map(x => x.label)
+      expect(p.action).toBe('new'); expect(p.spread!.name).not.toContain('관계'); expect(labels.join()).not.toContain('상대')
+      for (const l of ['본업과의 균형', '함께하는 사람과의 협업', '고객과의 조율', '수익과 보상', '일정과 완성도']) expect(labels).toContain(l)
+    }
+  })
+  it('짧은 관계 질문은 그대로 관계 배열', () => { expect(planLocal({ question: '회사 동료랑 사이가 나빠졌어 어떡하지', hasReading: false, pendingQuestion: null }).spread!.name).toContain('관계') })
+})
