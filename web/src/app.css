@@ -1,0 +1,42 @@
+@import 'tailwindcss';
+@import '@fontsource/gowun-dodum/400.css';
+@import '@fontsource/jua/400.css';
+@theme {
+  --color-berry: #FCE1EF; --color-lav: #E2D2FA; --color-cream: #FFF4DD; --color-sky: #D8EAFB; --color-point: #BCA2DB;
+  --color-ink: #49365C; --color-soft: #6E5A82; --color-paper: #FFFDF8; --color-line: #E6DAEE; --color-bad: #A3264F;
+  --color-up: #7A57BD; --color-rev: #D9742F;
+  --font-sans: 'Gowun Dodum', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; --font-title: 'Jua', 'Gowun Dodum', sans-serif;
+  --radius-card: 12px; --radius-panel: 20px;
+}
+@layer base {
+  html { color: var(--color-ink); background: #FFF9EE; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; font-family: var(--font-sans); font-size: 16px; line-height: 1.65; word-break: keep-all; overflow-wrap: anywhere; }
+  h1, h2, h3 { font-family: var(--font-title); font-weight: 400; line-height: 1.3; text-wrap: balance; }
+  h1 { font-size: 24px } h2 { font-size: 20px } h3 { font-size: 17px }
+  button, select { cursor: pointer } button:disabled { cursor: not-allowed }
+  :focus-visible { outline: 3px solid #7A57BD; outline-offset: 2px }
+  dialog { margin: auto; color: inherit } dialog::backdrop { background: #49365c80 }
+}
+@layer components {
+  .btn, .btn-main, .btn-soft, .btn-line { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-2 font-title text-[16px] leading-tight text-ink transition-colors disabled:opacity-50; }
+  .btn-main { @apply bg-point hover:bg-[#b094d3]; }
+  .btn-soft { @apply bg-lav/60 hover:bg-lav; }
+  .btn-line { @apply border border-line bg-paper hover:bg-berry/50; }
+  .icon-btn { @apply inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink hover:bg-lav/60 disabled:opacity-40; }
+  .field { @apply min-h-11 w-full rounded-xl border border-[#9C86B4] bg-paper px-3 py-2 text-[16px] text-ink placeholder:text-soft; }
+  .panel { @apply rounded-panel border border-line bg-paper p-4 sm:p-5; }
+  .page { @apply mx-auto w-full max-w-2xl px-4 pt-5 pb-8; }
+  .chip { @apply inline-flex items-center rounded-full bg-lav/60 px-2.5 py-0.5 text-[13px]; }
+  .toggle { @apply min-h-11 rounded-full border border-line bg-paper px-4 text-[15px] aria-pressed:border-point aria-pressed:bg-lav; }
+}
+.awning { height: 34px; background: repeating-linear-gradient(90deg, #FCE1EF 0 28px, #FFFDF8 28px 56px); mask: radial-gradient(circle at 14px 18px, #000 14px, transparent 14.5px) 0 0 / 28px 34px repeat-x, linear-gradient(#000 0 0) 0 0 / 100% 18px no-repeat; }
+.deck { scrollbar-width: thin; scrollbar-color: #BCA2DB transparent; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.flip { perspective: 700px } .flip > div { transform-style: preserve-3d; transition: transform 350ms } .flip > div > * { backface-visibility: hidden }
+@keyframes riffle { 0%, 100% { transform: translate(0, 0) rotate(0) } 30% { transform: translate(calc(var(--d) * 58px), -8px) rotate(calc(var(--d) * 11deg)) } 65% { transform: translate(calc(var(--d) * -22px), 5px) rotate(calc(var(--d) * -5deg)) } }
+.riffle { animation: riffle 800ms ease-in-out infinite }
+@keyframes glow { 50% { opacity: .35 } }
+.glow { animation: glow 1.6s ease-in-out infinite }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; scroll-behavior: auto !important } }
+.spread { display: grid; gap: 14px 10px; grid-template-columns: repeat(var(--flow), minmax(0, 1fr)); justify-content: center }
+.spread.exact { grid-template-columns: repeat(var(--cols), minmax(0, 116px)) } .spread.exact > * { grid-column: var(--x); grid-row: var(--y) }
+@media (min-width: 640px) { .spread { grid-template-columns: repeat(var(--cols), minmax(0, 104px)) } .spread > * { grid-column: var(--x); grid-row: var(--y) } }

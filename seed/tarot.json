@@ -1,0 +1,1732 @@
+{
+  "version": 1,
+  "cards": [
+    {
+      "id": "major_00",
+      "arcana": "major",
+      "number": 0,
+      "name_ko": "바보",
+      "name_en": "The Fool",
+      "upright": [
+        "새 출발",
+        "자유",
+        "모험"
+      ],
+      "reversed": [
+        "무모함",
+        "준비 부족"
+      ],
+      "symbol": "절벽과 작은 동물",
+      "image": "cards/major_00.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "major_01",
+      "arcana": "major",
+      "number": 1,
+      "name_ko": "마법사",
+      "name_en": "The Magician",
+      "upright": [
+        "의지",
+        "기술",
+        "실행"
+      ],
+      "reversed": [
+        "기만",
+        "역량 낭비"
+      ],
+      "symbol": "탁자 위 네 도구",
+      "image": "cards/major_01.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "major_02",
+      "arcana": "major",
+      "number": 2,
+      "name_ko": "여사제",
+      "name_en": "The High Priestess",
+      "upright": [
+        "직관",
+        "침묵",
+        "내면"
+      ],
+      "reversed": [
+        "혼란",
+        "직관 무시"
+      ],
+      "symbol": "두 기둥과 두루마리",
+      "image": "cards/major_02.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "major_03",
+      "arcana": "major",
+      "number": 3,
+      "name_ko": "여황제",
+      "name_en": "The Empress",
+      "upright": [
+        "풍요",
+        "돌봄",
+        "창조"
+      ],
+      "reversed": [
+        "과잉 보호",
+        "의존"
+      ],
+      "symbol": "곡식과 왕관",
+      "image": "cards/major_03.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "major_04",
+      "arcana": "major",
+      "number": 4,
+      "name_ko": "황제",
+      "name_en": "The Emperor",
+      "upright": [
+        "질서",
+        "책임",
+        "권위"
+      ],
+      "reversed": [
+        "통제",
+        "경직"
+      ],
+      "symbol": "왕좌와 홀",
+      "image": "cards/major_04.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "major_05",
+      "arcana": "major",
+      "number": 5,
+      "name_ko": "교황",
+      "name_en": "The Hierophant",
+      "upright": [
+        "전통",
+        "가르침",
+        "제도"
+      ],
+      "reversed": [
+        "관습 거부",
+        "독단"
+      ],
+      "symbol": "열쇠와 제자",
+      "image": "cards/major_05.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "major_06",
+      "arcana": "major",
+      "number": 6,
+      "name_ko": "연인",
+      "name_en": "The Lovers",
+      "upright": [
+        "조화",
+        "선택",
+        "가치"
+      ],
+      "reversed": [
+        "불일치",
+        "갈등"
+      ],
+      "symbol": "두 인물과 천사",
+      "image": "cards/major_06.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "major_07",
+      "arcana": "major",
+      "number": 7,
+      "name_ko": "전차",
+      "name_en": "The Chariot",
+      "upright": [
+        "추진",
+        "집중",
+        "통제"
+      ],
+      "reversed": [
+        "방향 상실",
+        "충돌"
+      ],
+      "symbol": "전차와 두 스핑크스",
+      "image": "cards/major_07.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "major_08",
+      "arcana": "major",
+      "number": 8,
+      "name_ko": "힘",
+      "name_en": "Strength",
+      "upright": [
+        "인내",
+        "용기",
+        "자제"
+      ],
+      "reversed": [
+        "자신감 저하",
+        "충동"
+      ],
+      "symbol": "사자와 무한대",
+      "image": "cards/major_08.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "major_09",
+      "arcana": "major",
+      "number": 9,
+      "name_ko": "은둔자",
+      "name_en": "The Hermit",
+      "upright": [
+        "성찰",
+        "탐색",
+        "고독"
+      ],
+      "reversed": [
+        "고립",
+        "회피"
+      ],
+      "symbol": "등불과 지팡이",
+      "image": "cards/major_09.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "major_10",
+      "arcana": "major",
+      "number": 10,
+      "name_ko": "운명의 수레바퀴",
+      "name_en": "Wheel of Fortune",
+      "upright": [
+        "변화",
+        "순환",
+        "전환"
+      ],
+      "reversed": [
+        "저항",
+        "불안정"
+      ],
+      "symbol": "회전하는 바퀴",
+      "image": "cards/major_10.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "major_11",
+      "arcana": "major",
+      "number": 11,
+      "name_ko": "정의",
+      "name_en": "Justice",
+      "upright": [
+        "균형",
+        "책임",
+        "공정"
+      ],
+      "reversed": [
+        "불공정",
+        "책임 회피"
+      ],
+      "symbol": "저울과 검",
+      "image": "cards/major_11.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "major_12",
+      "arcana": "major",
+      "number": 12,
+      "name_ko": "매달린 사람",
+      "name_en": "The Hanged Man",
+      "upright": [
+        "관점 전환",
+        "기다림"
+      ],
+      "reversed": [
+        "정체",
+        "불필요한 희생"
+      ],
+      "symbol": "거꾸로 매달린 인물",
+      "image": "cards/major_12.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "major_13",
+      "arcana": "major",
+      "number": 13,
+      "name_ko": "죽음",
+      "name_en": "Death",
+      "upright": [
+        "종결",
+        "변화",
+        "새 단계"
+      ],
+      "reversed": [
+        "변화 저항",
+        "미련"
+      ],
+      "symbol": "흰 장미 깃발",
+      "image": "cards/major_13.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "major_14",
+      "arcana": "major",
+      "number": 14,
+      "name_ko": "절제",
+      "name_en": "Temperance",
+      "upright": [
+        "조율",
+        "균형",
+        "통합"
+      ],
+      "reversed": [
+        "불균형",
+        "과잉"
+      ],
+      "symbol": "두 잔 사이의 물",
+      "image": "cards/major_14.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "major_15",
+      "arcana": "major",
+      "number": 15,
+      "name_ko": "악마",
+      "name_en": "The Devil",
+      "upright": [
+        "집착",
+        "속박",
+        "유혹"
+      ],
+      "reversed": [
+        "해방",
+        "속박 인식"
+      ],
+      "symbol": "느슨한 사슬",
+      "image": "cards/major_15.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "major_16",
+      "arcana": "major",
+      "number": 16,
+      "name_ko": "탑",
+      "name_en": "The Tower",
+      "upright": [
+        "급변",
+        "붕괴",
+        "깨달음"
+      ],
+      "reversed": [
+        "변화 회피",
+        "내적 충격"
+      ],
+      "symbol": "번개 맞은 탑",
+      "image": "cards/major_16.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "major_17",
+      "arcana": "major",
+      "number": 17,
+      "name_ko": "별",
+      "name_en": "The Star",
+      "upright": [
+        "희망",
+        "회복",
+        "영감"
+      ],
+      "reversed": [
+        "낙담",
+        "신뢰 저하"
+      ],
+      "symbol": "별과 물병",
+      "image": "cards/major_17.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "major_18",
+      "arcana": "major",
+      "number": 18,
+      "name_ko": "달",
+      "name_en": "The Moon",
+      "upright": [
+        "불확실성",
+        "꿈",
+        "불안"
+      ],
+      "reversed": [
+        "혼란 완화",
+        "숨은 두려움"
+      ],
+      "symbol": "달과 길",
+      "image": "cards/major_18.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "major_19",
+      "arcana": "major",
+      "number": 19,
+      "name_ko": "태양",
+      "name_en": "The Sun",
+      "upright": [
+        "명료함",
+        "활력",
+        "기쁨"
+      ],
+      "reversed": [
+        "지연된 기쁨",
+        "과신"
+      ],
+      "symbol": "태양과 해바라기",
+      "image": "cards/major_19.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "major_20",
+      "arcana": "major",
+      "number": 20,
+      "name_ko": "심판",
+      "name_en": "Judgement",
+      "upright": [
+        "성찰",
+        "각성",
+        "재평가"
+      ],
+      "reversed": [
+        "자기 의심",
+        "회피"
+      ],
+      "symbol": "나팔과 깨어나는 인물",
+      "image": "cards/major_20.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "major_21",
+      "arcana": "major",
+      "number": 21,
+      "name_ko": "세계",
+      "name_en": "The World",
+      "upright": [
+        "완성",
+        "통합",
+        "성취"
+      ],
+      "reversed": [
+        "미완성",
+        "마무리 지연"
+      ],
+      "symbol": "화환과 네 상징",
+      "image": "cards/major_21.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "wands_01",
+      "arcana": "minor",
+      "suit": "wands",
+      "rank": "Ace",
+      "number": 1,
+      "name_ko": "완드 에이스",
+      "name_en": "Ace of Wands",
+      "element": "불",
+      "domain": "행동과 창조",
+      "upright": [
+        "영감",
+        "시작"
+      ],
+      "reversed": [
+        "지연",
+        "의욕 저하"
+      ],
+      "symbol": "완드 에이스의 전통 도상",
+      "image": "cards/wands_01.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "wands_02",
+      "arcana": "minor",
+      "suit": "wands",
+      "rank": "Two",
+      "number": 2,
+      "name_ko": "완드 2",
+      "name_en": "Two of Wands",
+      "element": "불",
+      "domain": "행동과 창조",
+      "upright": [
+        "계획",
+        "전망"
+      ],
+      "reversed": [
+        "망설임",
+        "계획 부족"
+      ],
+      "symbol": "완드 2의 전통 도상",
+      "image": "cards/wands_02.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "wands_03",
+      "arcana": "minor",
+      "suit": "wands",
+      "rank": "Three",
+      "number": 3,
+      "name_ko": "완드 3",
+      "name_en": "Three of Wands",
+      "element": "불",
+      "domain": "행동과 창조",
+      "upright": [
+        "확장",
+        "기대"
+      ],
+      "reversed": [
+        "지연",
+        "시야 제한"
+      ],
+      "symbol": "완드 3의 전통 도상",
+      "image": "cards/wands_03.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "wands_04",
+      "arcana": "minor",
+      "suit": "wands",
+      "rank": "Four",
+      "number": 4,
+      "name_ko": "완드 4",
+      "name_en": "Four of Wands",
+      "element": "불",
+      "domain": "행동과 창조",
+      "upright": [
+        "축하",
+        "안정"
+      ],
+      "reversed": [
+        "불안정",
+        "소속 갈등"
+      ],
+      "symbol": "완드 4의 전통 도상",
+      "image": "cards/wands_04.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "wands_05",
+      "arcana": "minor",
+      "suit": "wands",
+      "rank": "Five",
+      "number": 5,
+      "name_ko": "완드 5",
+      "name_en": "Five of Wands",
+      "element": "불",
+      "domain": "행동과 창조",
+      "upright": [
+        "경쟁",
+        "의견 충돌"
+      ],
+      "reversed": [
+        "갈등 회피",
+        "긴장 완화"
+      ],
+      "symbol": "완드 5의 전통 도상",
+      "image": "cards/wands_05.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "wands_06",
+      "arcana": "minor",
+      "suit": "wands",
+      "rank": "Six",
+      "number": 6,
+      "name_ko": "완드 6",
+      "name_en": "Six of Wands",
+      "element": "불",
+      "domain": "행동과 창조",
+      "upright": [
+        "인정",
+        "승리"
+      ],
+      "reversed": [
+        "인정 부족",
+        "자만"
+      ],
+      "symbol": "완드 6의 전통 도상",
+      "image": "cards/wands_06.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "wands_07",
+      "arcana": "minor",
+      "suit": "wands",
+      "rank": "Seven",
+      "number": 7,
+      "name_ko": "완드 7",
+      "name_en": "Seven of Wands",
+      "element": "불",
+      "domain": "행동과 창조",
+      "upright": [
+        "방어",
+        "신념"
+      ],
+      "reversed": [
+        "압도",
+        "포기"
+      ],
+      "symbol": "완드 7의 전통 도상",
+      "image": "cards/wands_07.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "wands_08",
+      "arcana": "minor",
+      "suit": "wands",
+      "rank": "Eight",
+      "number": 8,
+      "name_ko": "완드 8",
+      "name_en": "Eight of Wands",
+      "element": "불",
+      "domain": "행동과 창조",
+      "upright": [
+        "속도",
+        "소식"
+      ],
+      "reversed": [
+        "지연",
+        "혼선"
+      ],
+      "symbol": "완드 8의 전통 도상",
+      "image": "cards/wands_08.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "wands_09",
+      "arcana": "minor",
+      "suit": "wands",
+      "rank": "Nine",
+      "number": 9,
+      "name_ko": "완드 9",
+      "name_en": "Nine of Wands",
+      "element": "불",
+      "domain": "행동과 창조",
+      "upright": [
+        "끈기",
+        "경계"
+      ],
+      "reversed": [
+        "소진",
+        "과잉 방어"
+      ],
+      "symbol": "완드 9의 전통 도상",
+      "image": "cards/wands_09.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "wands_10",
+      "arcana": "minor",
+      "suit": "wands",
+      "rank": "Ten",
+      "number": 10,
+      "name_ko": "완드 10",
+      "name_en": "Ten of Wands",
+      "element": "불",
+      "domain": "행동과 창조",
+      "upright": [
+        "책임",
+        "부담"
+      ],
+      "reversed": [
+        "부담 완화",
+        "과부하"
+      ],
+      "symbol": "완드 10의 전통 도상",
+      "image": "cards/wands_10.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "wands_11",
+      "arcana": "minor",
+      "suit": "wands",
+      "rank": "Page",
+      "number": 11,
+      "name_ko": "완드 시종",
+      "name_en": "Page of Wands",
+      "element": "불",
+      "domain": "행동과 창조",
+      "upright": [
+        "호기심",
+        "열정"
+      ],
+      "reversed": [
+        "산만함",
+        "미숙함"
+      ],
+      "symbol": "완드 시종의 전통 도상",
+      "image": "cards/wands_11.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "wands_12",
+      "arcana": "minor",
+      "suit": "wands",
+      "rank": "Knight",
+      "number": 12,
+      "name_ko": "완드 기사",
+      "name_en": "Knight of Wands",
+      "element": "불",
+      "domain": "행동과 창조",
+      "upright": [
+        "모험",
+        "추진"
+      ],
+      "reversed": [
+        "충동",
+        "성급함"
+      ],
+      "symbol": "완드 기사의 전통 도상",
+      "image": "cards/wands_12.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "wands_13",
+      "arcana": "minor",
+      "suit": "wands",
+      "rank": "Queen",
+      "number": 13,
+      "name_ko": "완드 여왕",
+      "name_en": "Queen of Wands",
+      "element": "불",
+      "domain": "행동과 창조",
+      "upright": [
+        "자신감",
+        "독립"
+      ],
+      "reversed": [
+        "질투",
+        "자신감 저하"
+      ],
+      "symbol": "완드 여왕의 전통 도상",
+      "image": "cards/wands_13.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "wands_14",
+      "arcana": "minor",
+      "suit": "wands",
+      "rank": "King",
+      "number": 14,
+      "name_ko": "완드 왕",
+      "name_en": "King of Wands",
+      "element": "불",
+      "domain": "행동과 창조",
+      "upright": [
+        "리더십",
+        "비전"
+      ],
+      "reversed": [
+        "독단",
+        "성급한 판단"
+      ],
+      "symbol": "완드 왕의 전통 도상",
+      "image": "cards/wands_14.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "cups_01",
+      "arcana": "minor",
+      "suit": "cups",
+      "rank": "Ace",
+      "number": 1,
+      "name_ko": "컵 에이스",
+      "name_en": "Ace of Cups",
+      "element": "물",
+      "domain": "감정과 관계",
+      "upright": [
+        "감정의 시작",
+        "열림"
+      ],
+      "reversed": [
+        "감정 억압",
+        "공허"
+      ],
+      "symbol": "컵 에이스의 전통 도상",
+      "image": "cards/cups_01.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "cups_02",
+      "arcana": "minor",
+      "suit": "cups",
+      "rank": "Two",
+      "number": 2,
+      "name_ko": "컵 2",
+      "name_en": "Two of Cups",
+      "element": "물",
+      "domain": "감정과 관계",
+      "upright": [
+        "연결",
+        "상호성"
+      ],
+      "reversed": [
+        "불화",
+        "불균형"
+      ],
+      "symbol": "컵 2의 전통 도상",
+      "image": "cards/cups_02.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "cups_03",
+      "arcana": "minor",
+      "suit": "cups",
+      "rank": "Three",
+      "number": 3,
+      "name_ko": "컵 3",
+      "name_en": "Three of Cups",
+      "element": "물",
+      "domain": "감정과 관계",
+      "upright": [
+        "우정",
+        "축하"
+      ],
+      "reversed": [
+        "소외",
+        "과잉 사교"
+      ],
+      "symbol": "컵 3의 전통 도상",
+      "image": "cards/cups_03.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "cups_04",
+      "arcana": "minor",
+      "suit": "cups",
+      "rank": "Four",
+      "number": 4,
+      "name_ko": "컵 4",
+      "name_en": "Four of Cups",
+      "element": "물",
+      "domain": "감정과 관계",
+      "upright": [
+        "권태",
+        "성찰"
+      ],
+      "reversed": [
+        "새 관심",
+        "회피"
+      ],
+      "symbol": "컵 4의 전통 도상",
+      "image": "cards/cups_04.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "cups_05",
+      "arcana": "minor",
+      "suit": "cups",
+      "rank": "Five",
+      "number": 5,
+      "name_ko": "컵 5",
+      "name_en": "Five of Cups",
+      "element": "물",
+      "domain": "감정과 관계",
+      "upright": [
+        "상실",
+        "후회"
+      ],
+      "reversed": [
+        "수용",
+        "회복"
+      ],
+      "symbol": "컵 5의 전통 도상",
+      "image": "cards/cups_05.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "cups_06",
+      "arcana": "minor",
+      "suit": "cups",
+      "rank": "Six",
+      "number": 6,
+      "name_ko": "컵 6",
+      "name_en": "Six of Cups",
+      "element": "물",
+      "domain": "감정과 관계",
+      "upright": [
+        "추억",
+        "순수"
+      ],
+      "reversed": [
+        "과거 집착",
+        "성장"
+      ],
+      "symbol": "컵 6의 전통 도상",
+      "image": "cards/cups_06.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "cups_07",
+      "arcana": "minor",
+      "suit": "cups",
+      "rank": "Seven",
+      "number": 7,
+      "name_ko": "컵 7",
+      "name_en": "Seven of Cups",
+      "element": "물",
+      "domain": "감정과 관계",
+      "upright": [
+        "선택",
+        "상상"
+      ],
+      "reversed": [
+        "혼란",
+        "현실 점검"
+      ],
+      "symbol": "컵 7의 전통 도상",
+      "image": "cards/cups_07.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "cups_08",
+      "arcana": "minor",
+      "suit": "cups",
+      "rank": "Eight",
+      "number": 8,
+      "name_ko": "컵 8",
+      "name_en": "Eight of Cups",
+      "element": "물",
+      "domain": "감정과 관계",
+      "upright": [
+        "떠남",
+        "탐색"
+      ],
+      "reversed": [
+        "미련",
+        "회피"
+      ],
+      "symbol": "컵 8의 전통 도상",
+      "image": "cards/cups_08.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "cups_09",
+      "arcana": "minor",
+      "suit": "cups",
+      "rank": "Nine",
+      "number": 9,
+      "name_ko": "컵 9",
+      "name_en": "Nine of Cups",
+      "element": "물",
+      "domain": "감정과 관계",
+      "upright": [
+        "만족",
+        "소망"
+      ],
+      "reversed": [
+        "불만",
+        "과잉"
+      ],
+      "symbol": "컵 9의 전통 도상",
+      "image": "cards/cups_09.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "cups_10",
+      "arcana": "minor",
+      "suit": "cups",
+      "rank": "Ten",
+      "number": 10,
+      "name_ko": "컵 10",
+      "name_en": "Ten of Cups",
+      "element": "물",
+      "domain": "감정과 관계",
+      "upright": [
+        "화합",
+        "정서적 충족"
+      ],
+      "reversed": [
+        "가치 충돌",
+        "불화"
+      ],
+      "symbol": "컵 10의 전통 도상",
+      "image": "cards/cups_10.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "cups_11",
+      "arcana": "minor",
+      "suit": "cups",
+      "rank": "Page",
+      "number": 11,
+      "name_ko": "컵 시종",
+      "name_en": "Page of Cups",
+      "element": "물",
+      "domain": "감정과 관계",
+      "upright": [
+        "감수성",
+        "새 감정"
+      ],
+      "reversed": [
+        "감정 미숙",
+        "공상"
+      ],
+      "symbol": "컵 시종의 전통 도상",
+      "image": "cards/cups_11.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "cups_12",
+      "arcana": "minor",
+      "suit": "cups",
+      "rank": "Knight",
+      "number": 12,
+      "name_ko": "컵 기사",
+      "name_en": "Knight of Cups",
+      "element": "물",
+      "domain": "감정과 관계",
+      "upright": [
+        "낭만",
+        "제안"
+      ],
+      "reversed": [
+        "변덕",
+        "이상화"
+      ],
+      "symbol": "컵 기사의 전통 도상",
+      "image": "cards/cups_12.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "cups_13",
+      "arcana": "minor",
+      "suit": "cups",
+      "rank": "Queen",
+      "number": 13,
+      "name_ko": "컵 여왕",
+      "name_en": "Queen of Cups",
+      "element": "물",
+      "domain": "감정과 관계",
+      "upright": [
+        "공감",
+        "직관"
+      ],
+      "reversed": [
+        "감정 과부하",
+        "의존"
+      ],
+      "symbol": "컵 여왕의 전통 도상",
+      "image": "cards/cups_13.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "cups_14",
+      "arcana": "minor",
+      "suit": "cups",
+      "rank": "King",
+      "number": 14,
+      "name_ko": "컵 왕",
+      "name_en": "King of Cups",
+      "element": "물",
+      "domain": "감정과 관계",
+      "upright": [
+        "정서적 균형",
+        "외교"
+      ],
+      "reversed": [
+        "감정 통제 어려움",
+        "조종"
+      ],
+      "symbol": "컵 왕의 전통 도상",
+      "image": "cards/cups_14.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "swords_01",
+      "arcana": "minor",
+      "suit": "swords",
+      "rank": "Ace",
+      "number": 1,
+      "name_ko": "소드 에이스",
+      "name_en": "Ace of Swords",
+      "element": "공기",
+      "domain": "사고와 갈등",
+      "upright": [
+        "명료함",
+        "진실"
+      ],
+      "reversed": [
+        "혼란",
+        "판단 오류"
+      ],
+      "symbol": "소드 에이스의 전통 도상",
+      "image": "cards/swords_01.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "swords_02",
+      "arcana": "minor",
+      "suit": "swords",
+      "rank": "Two",
+      "number": 2,
+      "name_ko": "소드 2",
+      "name_en": "Two of Swords",
+      "element": "공기",
+      "domain": "사고와 갈등",
+      "upright": [
+        "교착",
+        "선택"
+      ],
+      "reversed": [
+        "우유부단",
+        "정보 과부하"
+      ],
+      "symbol": "소드 2의 전통 도상",
+      "image": "cards/swords_02.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "swords_03",
+      "arcana": "minor",
+      "suit": "swords",
+      "rank": "Three",
+      "number": 3,
+      "name_ko": "소드 3",
+      "name_en": "Three of Swords",
+      "element": "공기",
+      "domain": "사고와 갈등",
+      "upright": [
+        "상처",
+        "슬픔"
+      ],
+      "reversed": [
+        "회복",
+        "감정 억압"
+      ],
+      "symbol": "소드 3의 전통 도상",
+      "image": "cards/swords_03.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "swords_04",
+      "arcana": "minor",
+      "suit": "swords",
+      "rank": "Four",
+      "number": 4,
+      "name_ko": "소드 4",
+      "name_en": "Four of Swords",
+      "element": "공기",
+      "domain": "사고와 갈등",
+      "upright": [
+        "휴식",
+        "회복"
+      ],
+      "reversed": [
+        "불안",
+        "소진"
+      ],
+      "symbol": "소드 4의 전통 도상",
+      "image": "cards/swords_04.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "swords_05",
+      "arcana": "minor",
+      "suit": "swords",
+      "rank": "Five",
+      "number": 5,
+      "name_ko": "소드 5",
+      "name_en": "Five of Swords",
+      "element": "공기",
+      "domain": "사고와 갈등",
+      "upright": [
+        "갈등",
+        "대가"
+      ],
+      "reversed": [
+        "화해",
+        "원한"
+      ],
+      "symbol": "소드 5의 전통 도상",
+      "image": "cards/swords_05.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "swords_06",
+      "arcana": "minor",
+      "suit": "swords",
+      "rank": "Six",
+      "number": 6,
+      "name_ko": "소드 6",
+      "name_en": "Six of Swords",
+      "element": "공기",
+      "domain": "사고와 갈등",
+      "upright": [
+        "이동",
+        "전환"
+      ],
+      "reversed": [
+        "정체",
+        "미련"
+      ],
+      "symbol": "소드 6의 전통 도상",
+      "image": "cards/swords_06.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "swords_07",
+      "arcana": "minor",
+      "suit": "swords",
+      "rank": "Seven",
+      "number": 7,
+      "name_ko": "소드 7",
+      "name_en": "Seven of Swords",
+      "element": "공기",
+      "domain": "사고와 갈등",
+      "upright": [
+        "전략",
+        "회피"
+      ],
+      "reversed": [
+        "고백",
+        "전략 실패"
+      ],
+      "symbol": "소드 7의 전통 도상",
+      "image": "cards/swords_07.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "swords_08",
+      "arcana": "minor",
+      "suit": "swords",
+      "rank": "Eight",
+      "number": 8,
+      "name_ko": "소드 8",
+      "name_en": "Eight of Swords",
+      "element": "공기",
+      "domain": "사고와 갈등",
+      "upright": [
+        "제약",
+        "무력감"
+      ],
+      "reversed": [
+        "해방",
+        "자기 의심"
+      ],
+      "symbol": "소드 8의 전통 도상",
+      "image": "cards/swords_08.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "swords_09",
+      "arcana": "minor",
+      "suit": "swords",
+      "rank": "Nine",
+      "number": 9,
+      "name_ko": "소드 9",
+      "name_en": "Nine of Swords",
+      "element": "공기",
+      "domain": "사고와 갈등",
+      "upright": [
+        "걱정",
+        "불안"
+      ],
+      "reversed": [
+        "회복",
+        "불안 지속"
+      ],
+      "symbol": "소드 9의 전통 도상",
+      "image": "cards/swords_09.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "swords_10",
+      "arcana": "minor",
+      "suit": "swords",
+      "rank": "Ten",
+      "number": 10,
+      "name_ko": "소드 10",
+      "name_en": "Ten of Swords",
+      "element": "공기",
+      "domain": "사고와 갈등",
+      "upright": [
+        "종결",
+        "고통"
+      ],
+      "reversed": [
+        "회복",
+        "종결 저항"
+      ],
+      "symbol": "소드 10의 전통 도상",
+      "image": "cards/swords_10.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "swords_11",
+      "arcana": "minor",
+      "suit": "swords",
+      "rank": "Page",
+      "number": 11,
+      "name_ko": "소드 시종",
+      "name_en": "Page of Swords",
+      "element": "공기",
+      "domain": "사고와 갈등",
+      "upright": [
+        "탐구",
+        "경계"
+      ],
+      "reversed": [
+        "소문",
+        "성급한 말"
+      ],
+      "symbol": "소드 시종의 전통 도상",
+      "image": "cards/swords_11.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "swords_12",
+      "arcana": "minor",
+      "suit": "swords",
+      "rank": "Knight",
+      "number": 12,
+      "name_ko": "소드 기사",
+      "name_en": "Knight of Swords",
+      "element": "공기",
+      "domain": "사고와 갈등",
+      "upright": [
+        "결단",
+        "속도"
+      ],
+      "reversed": [
+        "무모함",
+        "공격성"
+      ],
+      "symbol": "소드 기사의 전통 도상",
+      "image": "cards/swords_12.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "swords_13",
+      "arcana": "minor",
+      "suit": "swords",
+      "rank": "Queen",
+      "number": 13,
+      "name_ko": "소드 여왕",
+      "name_en": "Queen of Swords",
+      "element": "공기",
+      "domain": "사고와 갈등",
+      "upright": [
+        "독립",
+        "분별"
+      ],
+      "reversed": [
+        "냉담",
+        "편견"
+      ],
+      "symbol": "소드 여왕의 전통 도상",
+      "image": "cards/swords_13.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "swords_14",
+      "arcana": "minor",
+      "suit": "swords",
+      "rank": "King",
+      "number": 14,
+      "name_ko": "소드 왕",
+      "name_en": "King of Swords",
+      "element": "공기",
+      "domain": "사고와 갈등",
+      "upright": [
+        "논리",
+        "권위"
+      ],
+      "reversed": [
+        "권력 남용",
+        "경직"
+      ],
+      "symbol": "소드 왕의 전통 도상",
+      "image": "cards/swords_14.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "pentacles_01",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "rank": "Ace",
+      "number": 1,
+      "name_ko": "펜타클 에이스",
+      "name_en": "Ace of Pentacles",
+      "element": "흙",
+      "domain": "자원과 현실",
+      "upright": [
+        "기회",
+        "기반"
+      ],
+      "reversed": [
+        "기회 상실",
+        "계획 부족"
+      ],
+      "symbol": "펜타클 에이스의 전통 도상",
+      "image": "cards/pentacles_01.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "pentacles_02",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "rank": "Two",
+      "number": 2,
+      "name_ko": "펜타클 2",
+      "name_en": "Two of Pentacles",
+      "element": "흙",
+      "domain": "자원과 현실",
+      "upright": [
+        "균형",
+        "적응"
+      ],
+      "reversed": [
+        "과부하",
+        "불균형"
+      ],
+      "symbol": "펜타클 2의 전통 도상",
+      "image": "cards/pentacles_02.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "pentacles_03",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "rank": "Three",
+      "number": 3,
+      "name_ko": "펜타클 3",
+      "name_en": "Three of Pentacles",
+      "element": "흙",
+      "domain": "자원과 현실",
+      "upright": [
+        "협업",
+        "숙련"
+      ],
+      "reversed": [
+        "협업 부족",
+        "품질 저하"
+      ],
+      "symbol": "펜타클 3의 전통 도상",
+      "image": "cards/pentacles_03.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "pentacles_04",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "rank": "Four",
+      "number": 4,
+      "name_ko": "펜타클 4",
+      "name_en": "Four of Pentacles",
+      "element": "흙",
+      "domain": "자원과 현실",
+      "upright": [
+        "보존",
+        "안정"
+      ],
+      "reversed": [
+        "집착",
+        "낭비"
+      ],
+      "symbol": "펜타클 4의 전통 도상",
+      "image": "cards/pentacles_04.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "pentacles_05",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "rank": "Five",
+      "number": 5,
+      "name_ko": "펜타클 5",
+      "name_en": "Five of Pentacles",
+      "element": "흙",
+      "domain": "자원과 현실",
+      "upright": [
+        "결핍",
+        "고립"
+      ],
+      "reversed": [
+        "지원",
+        "회복"
+      ],
+      "symbol": "펜타클 5의 전통 도상",
+      "image": "cards/pentacles_05.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "pentacles_06",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "rank": "Six",
+      "number": 6,
+      "name_ko": "펜타클 6",
+      "name_en": "Six of Pentacles",
+      "element": "흙",
+      "domain": "자원과 현실",
+      "upright": [
+        "나눔",
+        "상호 지원"
+      ],
+      "reversed": [
+        "불균형",
+        "조건부 지원"
+      ],
+      "symbol": "펜타클 6의 전통 도상",
+      "image": "cards/pentacles_06.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "pentacles_07",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "rank": "Seven",
+      "number": 7,
+      "name_ko": "펜타클 7",
+      "name_en": "Seven of Pentacles",
+      "element": "흙",
+      "domain": "자원과 현실",
+      "upright": [
+        "인내",
+        "평가"
+      ],
+      "reversed": [
+        "조급함",
+        "수익 불만"
+      ],
+      "symbol": "펜타클 7의 전통 도상",
+      "image": "cards/pentacles_07.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "pentacles_08",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "rank": "Eight",
+      "number": 8,
+      "name_ko": "펜타클 8",
+      "name_en": "Eight of Pentacles",
+      "element": "흙",
+      "domain": "자원과 현실",
+      "upright": [
+        "연습",
+        "숙련"
+      ],
+      "reversed": [
+        "완벽주의",
+        "집중 부족"
+      ],
+      "symbol": "펜타클 8의 전통 도상",
+      "image": "cards/pentacles_08.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "pentacles_09",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "rank": "Nine",
+      "number": 9,
+      "name_ko": "펜타클 9",
+      "name_en": "Nine of Pentacles",
+      "element": "흙",
+      "domain": "자원과 현실",
+      "upright": [
+        "자립",
+        "성과"
+      ],
+      "reversed": [
+        "의존",
+        "과소비"
+      ],
+      "symbol": "펜타클 9의 전통 도상",
+      "image": "cards/pentacles_09.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "pentacles_10",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "rank": "Ten",
+      "number": 10,
+      "name_ko": "펜타클 10",
+      "name_en": "Ten of Pentacles",
+      "element": "흙",
+      "domain": "자원과 현실",
+      "upright": [
+        "장기 안정",
+        "유산"
+      ],
+      "reversed": [
+        "재정 갈등",
+        "불안정"
+      ],
+      "symbol": "펜타클 10의 전통 도상",
+      "image": "cards/pentacles_10.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "pentacles_11",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "rank": "Page",
+      "number": 11,
+      "name_ko": "펜타클 시종",
+      "name_en": "Page of Pentacles",
+      "element": "흙",
+      "domain": "자원과 현실",
+      "upright": [
+        "학습",
+        "기회"
+      ],
+      "reversed": [
+        "미루기",
+        "계획 부족"
+      ],
+      "symbol": "펜타클 시종의 전통 도상",
+      "image": "cards/pentacles_11.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "pentacles_12",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "rank": "Knight",
+      "number": 12,
+      "name_ko": "펜타클 기사",
+      "name_en": "Knight of Pentacles",
+      "element": "흙",
+      "domain": "자원과 현실",
+      "upright": [
+        "꾸준함",
+        "책임"
+      ],
+      "reversed": [
+        "정체",
+        "완고함"
+      ],
+      "symbol": "펜타클 기사의 전통 도상",
+      "image": "cards/pentacles_12.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "pentacles_13",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "rank": "Queen",
+      "number": 13,
+      "name_ko": "펜타클 여왕",
+      "name_en": "Queen of Pentacles",
+      "element": "흙",
+      "domain": "자원과 현실",
+      "upright": [
+        "실용적 돌봄",
+        "안정"
+      ],
+      "reversed": [
+        "자기 돌봄 부족",
+        "과잉 부담"
+      ],
+      "symbol": "펜타클 여왕의 전통 도상",
+      "image": "cards/pentacles_13.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    },
+    {
+      "id": "pentacles_14",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "rank": "King",
+      "number": 14,
+      "name_ko": "펜타클 왕",
+      "name_en": "King of Pentacles",
+      "element": "흙",
+      "domain": "자원과 현실",
+      "upright": [
+        "자원 관리",
+        "성취"
+      ],
+      "reversed": [
+        "물질 집착",
+        "경직"
+      ],
+      "symbol": "펜타클 왕의 전통 도상",
+      "image": "cards/pentacles_14.webp",
+      "meaning_note": "키워드는 전통적 상징의 요약이며 질문·포지션에 따라 해석한다.",
+      "image_status": "not_created"
+    }
+  ]
+}

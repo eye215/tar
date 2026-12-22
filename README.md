@@ -1,0 +1,64 @@
+# 별냥이 점술소
+
+나만 쓰는 모바일 우선 타로 PWA. 질문을 적으면 배열을 정하고, 미리 섞어 저장한 78장 덱에서 직접 카드를 골라 해석을 받고, 실제 결과까지 일지에 남깁니다.
+
+## 바로 실행 (외부 계정 필요 없음)
+
+Node 22.18 이상이 필요합니다.
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+터미널에 나오는 개발용 이메일과 비밀번호로 http://localhost:5173 에 로그인합니다. 데이터는 `.data/`에 저장되고 git에는 올라가지 않습니다.
+
+계속 쓸 용도라면 `.env.example`을 `.env`로 복사해 채운 뒤(`npm run hash-password`로 비밀번호 해시 생성) `npm run build`, `npm start`를 실행합니다. 주소는 http://localhost:8787 입니다.
+
+## 배포 (Cloudflare Workers + Supabase)
+
+1. Supabase 프로젝트를 만들고 Authentication에서 **공개 가입을 끈 뒤** 본인 계정 하나만 추가합니다.
+2. Connect 화면의 Transaction pooler 주소로 스키마와 카드 78장을 넣습니다: `DATABASE_URL='...' npm run migrate`
+3. `npx wrangler login`
+4. 비밀 값을 등록합니다: `npx wrangler secret put 이름`
+   - `DATABASE_URL`, `OWNER_EMAIL`, `SESSION_SECRET`(`openssl rand -hex 32`), `SUPABASE_URL`, `SUPABASE_ANON_KEY`
+5. `npm run deploy`
+
+두 서비스 모두 결제 수단을 등록하지 않은 무료 요금제로만 쓰고, 배포 전에 현재 무료 한도를 확인하세요.
+
+## 해석 엔진
+
+기본값은 앱에 담긴 카드 의미와 규칙으로 만드는 **기본 해석**이며 외부로 아무것도 보내지 않습니다. 외부 AI는 아래 조건을 모두 만족해야만 호출됩니다.
+
+- `server/ai.ts`의 `FREE_MODELS`에 있는 모델일 것 (공식 가격표에서 무료 입력·출력을 확인한 것만 등록)
+- `GEMINI_API_KEY`가 **결제 계정이 연결되지 않은** 프로젝트의 키이고, 확인했다는 뜻으로 `AI_FREE_TIER_CONFIRMED=gemini`를 설정할 것
+- 설정 화면에서 외부 전송에 동의할 것 (무료 등급의 입력은 Google 제품 개선에 쓰일 수 있음)
+
+실패하면 다른 무료 모델, 그다음 기본 해석으로 넘어가고 카드는 바뀌지 않습니다.
+
+## 구조
+
+| 경로 | 내용 |
+|---|---|
+| `shared/` | 서버와 화면이 함께 쓰는 계약, 카드 데이터, 해시 계산 |
+| `server/app.ts` | API 전체. `node.ts`(내 컴퓨터)와 `worker.ts`(Cloudflare)가 같은 코드를 실행 |
+| `server/rng.ts` | 거절 표본추출 + Fisher–Yates |
+| `server/planner.ts`, `interpreter.ts` | 규칙 기반 배열 선택과 기본 해석 |
+| `migrations/` | Postgres 스키마와 접근 차단 정책 |
+| `web/` | React 화면 |
+| `docs/` | 기획 원문과 [QA 결과](docs/QA_RESULT.md) |
+
+## 테스트
+
+```bash
+npm test
+```
+
+```bash
+npm run build && npm run test:e2e
+```
+
+E2E에는 Playwright가 필요합니다. `TEST_DATABASE_URL`을 주면 API 테스트를 실제 Postgres에서 돌리는데, 그 DB의 `public` 스키마를 **지우고** 시작하므로 빈 DB만 쓰세요.
