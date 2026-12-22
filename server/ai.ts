@@ -54,7 +54,7 @@ async function generate(env: AiEnv, m: Model, system: string, user: string, sign
     let b: any
     const ask = (stream: boolean) => Promise.race([env.ai!.run(m.id, { messages: [{ role: 'system', content: system }, { role: 'user', content: user }], max_tokens: CF_OUT_TOKENS, ...(stream ? { stream: true } : {}), ...(m.json ? { response_format: { type: 'json_object' } } : {}) }), stop])
     try {
-      b = await ask(!!onText)
+      try { b = await ask(!!onText) } catch (e) { if (!onText || signal.aborted) throw e; b = await ask(false) }   // 조각으로 받기를 못 하는 모델이면 한 번에 받는다
       if (typeof b?.getReader === 'function') {   // 글자가 오는 대로 넘겨준다. 모델마다 조각 모양이 달라 아는 모양을 모두 읽는다
         const rd = (b as ReadableStream<Uint8Array>).getReader(), dec = new TextDecoder(); let buf = '', acc = '', finish: string | undefined, usage: any
         for (;;) {
@@ -69,8 +69,7 @@ async function generate(env: AiEnv, m: Model, system: string, user: string, sign
             finish = j.choices?.[0]?.finish_reason ?? finish; usage = j.usage ?? j.response?.usage ?? usage
           }
         }
-        b = acc.trim() ? { response: acc, usage, choices: [{ finish_reason: finish }] } : await ask(false)   // 읽지 못한 모양이면 한 번에 받는다
-        if (acc.trim()) b.choices[0].message = { content: acc }
+        b = acc.trim() ? { response: acc, usage, choices: [{ finish_reason: finish, message: { content: acc } }] } : await ask(false)   // 읽지 못한 모양이면 한 번에 받는다
       }
     } catch (e) {
       if (signal.aborted) throw e
