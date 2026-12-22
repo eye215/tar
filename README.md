@@ -22,9 +22,10 @@ npm run dev
 
 1. Supabase 프로젝트를 만들고 Authentication에서 **공개 가입을 끈 뒤** 본인 계정 하나만 추가합니다.
 2. GitHub 연동에서 이 저장소를 고르고 **Deploy to production**을 켭니다. `main`에 올릴 때마다 `supabase/migrations`가 적용됩니다. 직접 넣으려면 Connect 화면의 Transaction pooler 주소로 `DATABASE_URL='...' npm run migrate`
+   앱에서 DB로는 Cloudflare Hyperdrive로 접속합니다. Workers는 Supabase의 사설 인증서를 믿지 않아 직접 암호화 접속을 하지 못합니다. 대시보드의 Hyperdrive에서 Supabase **Direct connection** 주소로 설정을 만들고(캐시는 끔), 나온 ID를 `wrangler.jsonc`에 넣습니다: `"hyperdrive": [{ "binding": "HYPERDRIVE", "id": "..." }]`
 3. `npx wrangler login`
 4. 비밀 값을 등록합니다: `npx wrangler secret put 이름`
-   - `DATABASE_URL`, `OWNER_EMAIL`, `SESSION_SECRET`(`openssl rand -hex 32`), `SUPABASE_URL`, `SUPABASE_ANON_KEY`
+   - `OWNER_EMAIL`, `SESSION_SECRET`(`openssl rand -hex 32`), `SUPABASE_URL`, `SUPABASE_ANON_KEY`
 5. `npm run deploy`
 
 두 서비스 모두 결제 수단을 등록하지 않은 무료 요금제로만 쓰고, 배포 전에 현재 무료 한도를 확인하세요.

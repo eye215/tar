@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { CARDS, PRESETS } from '../shared/cards.ts'
 import { commitDeck } from '../shared/commitment.ts'
@@ -7,6 +7,7 @@ import { interpretLocal } from '../server/interpreter.ts'
 import { planLocal } from '../server/planner.ts'
 import { dealDeck, newNonce, randomInt } from '../server/rng.ts'
 import { sslFor } from '../server/db-postgres.ts'
+import { supabaseAuth } from '../server/auth.ts'
 import { josa } from '../server/text.ts'
 
 const plan = (question: string, o: Partial<Parameters<typeof planLocal>[0]> = {}) => {
@@ -121,4 +122,16 @@ describe('DB 접속', () => {
 it('카드 78장 모두 서로 다른 그림이 있다', () => {
   const art = CARDS.map(c => readFileSync(new URL(`../web/public/cards/${c.id}.svg`, import.meta.url), 'utf8'))
   expect(new Set(art).size).toBe(78); expect(art.every(s => s.startsWith('<svg') && !/<script|NaN|undefined/.test(s))).toBe(true)
+})
+describe('Supabase 로그인 오류 구분', () => {
+  const run = async (status: number, json: unknown) => {
+    vi.stubGlobal('fetch', async () => Response.json(json, { status }))
+    try { return await supabaseAuth('https://x.supabase.co/rest/v1/', 'k')('a@b.c', 'p') } catch (e) { return (e as Error).message } finally { vi.unstubAllGlobals() }
+  }
+  it('틀린 비밀번호, 틀린 키, 미확인 계정을 다르게 알린다', async () => {
+    expect(await run(400, { error_code: 'invalid_credentials' })).toBeNull()
+    expect(await run(401, { message: 'Invalid API key' })).toContain('SUPABASE_ANON_KEY')
+    expect(await run(400, { error_code: 'email_not_confirmed' })).toContain('확인되지 않은')
+    expect(await run(200, { user: { id: 'u', email: 'a@b.c' } })).toEqual({ id: 'u', email: 'a@b.c' })
+  })
 })

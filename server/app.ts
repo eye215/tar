@@ -179,6 +179,10 @@ export function createApp(makeDeps: (c: Context) => Deps | Promise<Deps>) {
     if (e instanceof ApiError) return c.json({ code: e.code, message: e.message, retryable: e.retryable }, e.status as 400)
     const code = (e as any).code
     if (code === '23505' || code === '40001' || code === '40P01') { const k = conflict(); return c.json({ code: k.code, message: k.message, retryable: true }, 409) }
+    if (/^(CONNECT|ECONN|ENOTFOUND|ETIMEDOUT|28|3D|08|53|57P)/.test(String(code ?? '')) || /TLS|Hyperdrive|connection attempt failed/i.test(e.message)) {
+      console.error('db_unavailable', code ?? e.name)
+      return c.json({ code: 'db_unavailable', message: '데이터베이스에 연결하지 못했어요', retryable: true }, 503)
+    }
     console.error('internal_error', c.req.method, c.req.path.replace(/[0-9a-f-]{36}/g, ':id'), e.name, code ?? '')   // 원문 질문이나 파라미터는 남기지 않는다
     return c.json({ code: 'internal', message: '잠시 문제가 생겼어요. 다시 시도해 주세요', retryable: true }, 500)
   })

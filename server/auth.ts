@@ -1,3 +1,4 @@
+import { ApiError } from './errors.ts'
 const enc = new TextEncoder()
 const b64 = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b as ArrayBuffer))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 const unb64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))
@@ -35,11 +36,16 @@ export async function unseal(box: string, secret: string): Promise<string | null
 export type Authenticate = (email: string, password: string) => Promise<{ id: string; email: string } | null>
 export function supabaseAuth(url: string, anonKey: string): Authenticate {
   return async (email, password) => {
-    const res = await fetch(`${url}/auth/v1/token?grant_type=password`, {
+    const res = await fetch(`${new URL(url).origin}/auth/v1/token?grant_type=password`, {
       method: 'POST', headers: { apikey: anonKey, 'content-type': 'application/json' }, body: JSON.stringify({ email, password }), signal: AbortSignal.timeout(10_000),
     })
-    if (res.status === 400 || res.status === 401 || res.status === 422) return null
-    if (!res.ok) throw new Error(`auth ${res.status}`)
+    if (res.status === 400 || res.status === 422) {
+      const e = await res.json().catch(() => null) as { error_code?: string } | null
+      if (e?.error_code === 'email_not_confirmed') throw new ApiError(503, 'auth_unavailable', 'Supabase에서 아직 확인되지 않은 계정이에요')
+      return null
+    }
+    if (res.status === 401 || res.status === 403) throw new ApiError(503, 'auth_unavailable', '로그인 서버 키(SUPABASE_ANON_KEY)가 맞지 않아요')
+    if (!res.ok) throw new ApiError(503, 'auth_unavailable', '로그인 서버에 연결하지 못했어요', true)
     const { user } = await res.json() as { user: { id: string; email: string } }
     return { id: user.id, email: user.email }
   }
