@@ -9,7 +9,7 @@ import { Choices, Confirm, Failed, Header, Loading, useToast } from '../ui.tsx'
 
 type Check = { provider: string; label: string; status: 'ok' | 'fail' | 'missing'; message: string }
 type Gate = { ok: boolean; reason?: string }
-type Me = { settings: Settings; aiActive: boolean; aiReason: string | null; models: { provider: string; model: string; label: string; ready: Gate }[]; verified: { at: string; source: string }; unverified: { provider: string; label: string; why: string }[] }
+type Me = { settings: Settings; aiActive: boolean; aiReason: string | null; auto: Gate; models: { provider: string; model: string; label: string; ready: Gate }[]; verified: { at: string; source: string }; unverified: { provider: string; label: string; why: string }[] }
 const MEMORY = { none: '이번 질문만', conversation: '이 상담 안에서', topic: '같은 고민 전체' }
 export function SettingsPage() {
   const me = useQuery<Me>({ queryKey: ['me'], queryFn: get('/me'), staleTime: 60_000 }), toast = useToast(), [consent, setConsent] = useState<Me['models'][number] | null>(null), [file, setFile] = useState<File | null>(null), [busy, setBusy] = useState(false), [checks, setChecks] = useState<Check[] | null>(null)
@@ -29,9 +29,10 @@ export function SettingsPage() {
       <p className="mt-3 mb-2">말투</p><Choices label="말투" value={s.style} options={STYLES} onChange={style => void save({ style })} />
       <p className="mt-4 mb-2">해석 길이</p><Choices label="해석 길이" value={s.detail} options={DETAILS} onChange={detail => void save({ detail })} />
       <p className="mt-4 mb-2">이전 기록 참고 범위</p><Choices label="이전 기록 참고 범위" value={s.memory_scope} options={MEMORY} onChange={memory_scope => void save({ memory_scope })} /></section>
-    <section><h2>해석 엔진</h2><p className="mt-1 text-soft">무료로 확인된 모델만 쓸 수 있어요. AI가 실패하면 기본 해석으로 넘어가고 카드는 바뀌지 않아요.</p>
+    <section><h2>해석 엔진</h2><p className="mt-1 text-soft">무료로 확인된 모델만 쓸 수 있어요. 고른 AI를 다 쓰면 다음 무료 AI로, 모두 막히면 기본 해석으로 넘어가요. 카드는 바뀌지 않아요.</p>
       <div className="mt-3 divide-y divide-line rounded-panel border border-line bg-paper px-4">
         <Engine name="기본 해석" note="앱에 담긴 카드 의미만 사용해요. 외부로 아무것도 보내지 않아요." on={s.provider === 'local'} pick={() => void save({ provider: 'local', model: null, ai_consent: false })} />
+        <Engine name="자동 (추천)" note={me.data.auto.ok ? 'NVIDIA를 쓰다가 다 쓰면 OpenRouter, 그다음 Gemini로 알아서 넘어가요.' : me.data.auto.reason!} on={s.provider === 'auto'} disabled={!me.data.auto.ok} pick={() => s.ai_consent ? void save({ provider: 'auto', model: 'auto' }) : setConsent({ provider: 'auto', model: 'auto', label: '자동', ready: { ok: true } })} />
         {me.data.models.map(m => <Engine key={m.model} name={m.label} note={m.ready.ok ? `무료 등급 확인: ${me.data!.verified.at}` : m.ready.reason!} on={s.provider === m.provider && s.model === m.model} disabled={!m.ready.ok} pick={() => s.ai_consent ? void save({ provider: m.provider, model: m.model }) : setConsent(m)} />)}
         {me.data.unverified.map(m => <Engine key={m.provider} name={m.label} note={m.why} on={false} disabled pick={() => {}} />)}
       </div>
@@ -41,7 +42,7 @@ export function SettingsPage() {
     <section><h2>백업</h2><p className="mt-1 text-soft">고민과 상담 내용이 그대로 담긴 파일이에요. 다른 사람이 볼 수 없는 곳에 보관해 주세요. 아직 공개하지 않은 카드는 암호화돼 있어요.</p>
       <div className="mt-3 flex flex-wrap gap-2"><button className="btn-soft" disabled={busy} onClick={backup}><Download size={18} aria-hidden />내려받기</button><label className="btn-line cursor-pointer focus-within:outline-3 focus-within:outline-up"><Upload size={18} aria-hidden />파일에서 되살리기<input type="file" accept="application/json,.json" className="sr-only" onChange={e => { setFile(e.target.files?.[0] ?? null); e.target.value = '' }} /></label></div></section>
     <section className="flex items-end justify-between border-t border-line pt-5"><button className="btn-line" onClick={async () => { try { await api('POST', '/auth/logout'); sessionStorage.clear(); qc.clear(); location.assign('/') } catch (e) { toast(messageOf(e)) } }}><LogOut size={18} aria-hidden />로그아웃</button><Cat mood="sleep" size={84} /></section>
-    <Confirm open={!!consent} onClose={() => setConsent(null)} title="질문을 외부 AI로 보낼까요?" body={`질문, 고른 카드, 참고 범위 안의 이전 상담 요약이 ${consent?.provider === 'openrouter' ? 'OpenRouter와 그곳에서 고른 AI 회사로' : `Google의 ${consent?.label ?? ''}로`} 전송돼요. 무료 등급에서 보낸 내용은 ${consent?.provider === 'openrouter' ? '그 회사들이' : 'Google이'} 제품 개선에 쓸 수 있어요. 이름이나 연락처 같은 정보는 적지 마세요.`} action="동의하고 쓰기" onYes={() => { void save({ provider: consent!.provider, model: consent!.model, ai_consent: true }); setConsent(null) }} />
+    <Confirm open={!!consent} onClose={() => setConsent(null)} title="질문을 외부 AI로 보낼까요?" body="질문, 고른 카드, 참고 범위 안의 이전 상담 요약이 AI 회사로 전송돼요. NVIDIA, OpenRouter(와 그곳에서 고른 회사), Google 중 그때 쓸 수 있는 곳으로 가요. 무료로 보낸 내용은 기록되거나 제품 개선에 쓰일 수 있으니 이름이나 연락처는 적지 마세요." action="동의하고 쓰기" onYes={() => { void save({ provider: consent!.provider, model: consent!.model, ai_consent: true }); setConsent(null) }} />
     <Confirm open={!!file} onClose={() => setFile(null)} title="이 파일을 되살릴까요?" body={`${file?.name ?? ''}의 기록을 더해요. 지금 있는 기록은 지우거나 덮어쓰지 않아요.`} action="되살리기" busy={busy} onYes={restore} />
   </div></>
 }

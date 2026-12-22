@@ -86,7 +86,7 @@ async function interpret(c: C, id: string, o: { style?: Settings['style']; detai
       const [row] = await q.query(
         `insert into interpretations (owner_id, reading_id, version, provider, model, style, detail, focus, result, source, notice)
          values ($1, $2, (select coalesce(max(version), 0) + 1 from interpretations where reading_id = $2), $3, $4, $5, $6, $7, $8::text::jsonb, $9, $10) returning id`,
-        [owner, id, res.value ? s.provider : 'local', res.value ? res.model : 'card-db', input.style, input.detail, input.focus, J(result), res.value ? 'ai' : 'local', notice])
+        [owner, id, res.value ? res.provider : 'local', res.value ? res.model : 'card-db', input.style, input.detail, input.focus, J(result), res.value ? 'ai' : 'local', notice])
       await q.query(`update readings set status = case when status = 'interpreting' then 'completed' else status end, error_code = null where id = $1`, [id])
       await q.query('update conversations set updated_at = now(), summary = $2 where id = $1', [r.conversation_id, clip(result.summary, 300)])
       return { interpretationId: row!.id as string, result, source: res.value ? 'ai' : 'local', notice }
@@ -250,6 +250,7 @@ export function createApp(makeDeps: (c: Context) => Deps | Promise<Deps>) {
     const status = gate(s, ai)
     return c.json({
       settings: s, aiActive: status.ok, aiReason: status.ok ? null : status.reason,
+      auto: gate({ ...s, provider: 'auto', model: 'auto', ai_consent: true }, ai),
       models: FREE_MODELS.map(m => ({ ...m, ready: gate({ ...s, provider: m.provider, model: m.model, ai_consent: true }, ai) })), verified: FREE_VERIFIED, unverified: UNVERIFIED,
     })
   })
