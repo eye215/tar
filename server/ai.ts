@@ -115,7 +115,7 @@ type Tried = { model: string; code: string }
 export type AiResult<T> = { value: T; provider: string; model: string; modelKey: string; ms: number; fallback: boolean; retried: boolean; tried: Tried[] } | { value: null; reason: string; tried: Tried[] }
 type CallOpts<T> = {
   q: Q; owner: string; env: AiEnv; task: Task; signal?: AbortSignal; system: string; data: unknown; schema: z.ZodType<T>; check?: (v: T) => T
-  /** 비교용: 이 갈래는 빼고 고른다 */ avoid?: string[]; /** 이 계열을 맨 먼저 */ first?: string; /** 이 모델 하나만 (직접 고르거나 점검할 때) */ only?: string; /** 답이 쓰이는 대로 받는다 */ onText?: (text: string, model: string) => void; /** 점검은 분당 제한을 따로 센다 */ test?: boolean
+  /** 비교용: 이 갈래는 빼고 고른다 */ avoid?: string[]; /** 이 계열을 맨 먼저 */ first?: string; /** 이 모델 하나만 (직접 고르거나 점검할 때) */ only?: string; /** 검사 전에 사소한 어긋남(글자 수, 좌표, 빠진 곁가지)을 바로잡는다. 다시 묻느라 기다리지 않게 한다 */ mend?: (json: any) => any; /** 답이 쓰이는 대로 받는다 */ onText?: (text: string, model: string) => void; /** 점검은 분당 제한을 따로 센다 */ test?: boolean
 }
 /** 순서대로 무료 AI를 부른다. 실패하면 다음 모델로 넘어가고, 모두 실패하면 이유를 돌려준다. 카드나 덱은 전혀 건드리지 않는다. */
 async function callJson<T>(o: CallOpts<T>): Promise<AiResult<T>> {
@@ -162,6 +162,7 @@ async function callJson<T>(o: CallOpts<T>): Promise<AiResult<T>> {
         if (!r.text.trim()) throw new AiFail('empty')
         let json: unknown
         try { json = JSON.parse(r.text.slice(r.text.indexOf('{'), r.text.lastIndexOf('}') + 1)) } catch { throw new AiFail('bad_json', 'JSON 파싱 실패') }
+        if (o.mend && json && typeof json === 'object') try { json = o.mend(json) } catch { /* 고치지 못하면 그대로 검사한다 */ }
         const parsed = o.schema.safeParse(json)
         if (!parsed.success) throw new AiFail('bad_schema', parsed.error.issues.slice(0, 5).map(i => `${i.path.join('.')}: ${i.message}`).join('; '))
         const value = o.check ? o.check(parsed.data) : parsed.data
@@ -208,13 +209,37 @@ const SAMPLE_HISTORY = { messages: [{ role: 'user', content: '지난번에는 �
 
 type Base = { q: Q; owner: string; env: AiEnv; signal?: AbortSignal }
 export async function planWithAi(b: Base, data: { question: string; canReuse: boolean; remaining: number; history: unknown; depth?: string }) {
-  return callJson({ ...b, task: data.canReuse ? 'analyze' : 'spread', system: PLAN_SYSTEM, data, schema: zPlan, check: (p: Plan) => {
+  return callJson({ ...b, task: data.canReuse ? 'analyze' : 'spread', system: PLAN_SYSTEM, data, schema: zPlan, mend: j => mendPlan(j, data.canReuse), check: (p: Plan) => {
     if (!data.canReuse && ['reinterpret', 'supplement', 'compare'].includes(p.action)) throw new AiFail('bad_schema', 'canReuse가 false라 이 action은 쓸 수 없다')
     if (p.action === 'supplement' && p.spread!.positions.length > data.remaining) throw new AiFail('bad_schema', '남은 카드 수 초과')
     return p
   } })
 }
 
+const cut = (v: unknown, n: number) => typeof v === 'string' ? v.trim().slice(0, n) : v
+const lines = (v: unknown, n = 600, max = 10) => (Array.isArray(v) ? v : typeof v === 'string' && v.trim() ? [v] : []).filter(x => typeof x === 'string' && x.trim()).map(x => cut(x, n)).slice(0, max)
+/** 배열 계획의 겉모양을 바로잡는다. 자리 이름과 뜻은 AI가 정한 그대로 두고 id와 좌표만 다시 매긴다. */
+function mendPlan(j: any, canReuse: boolean) {
+  const ps = Array.isArray(j.spread?.positions) ? j.spread.positions.filter((p: any) => p && typeof p.label === 'string' && p.label.trim()).slice(0, 15) : []
+  let action = j.action
+  if (!canReuse && ['reinterpret', 'supplement', 'compare'].includes(action)) action = ps.length ? 'new' : 'chat'
+  const draws = action === 'new' || action === 'supplement', n = ps.length, cols = n <= 3 ? n : n === 4 ? 2 : n <= 6 ? 3 : 4
+  return { action, reason: cut(j.reason ?? '', 600), clarification: action === 'clarify' ? cut(j.clarification || j.reason, 400) : null,
+    spread: draws && n ? { name: cut(j.spread.name || '맞춤 배열', 60), layout: 'grid', positions: ps.map((p: any, i: number) => ({ id: `p${i + 1}`, label: cut(p.label, 40), purpose: cut(p.purpose || p.label, 200), x: i % cols, y: Math.floor(i / cols) })) } : null }
+}
+/** 풀이의 겉모양을 바로잡는다. AI가 다른 카드나 방향을 적었으면 고치지 않고 그대로 두어 검사에서 걸러지게 한다. */
+function mendReading(j: any, input: InterpretInput) {
+  const got: any[] = Array.isArray(j.cards) ? j.cards : []
+  const cards = input.cards.map((c, i) => {
+    const x = got.find(g => g?.positionId === c.positionId) ?? (got.length === input.cards.length ? got[i] : null); if (!x) return null
+    const card = cardOf(c.cardId)
+    return { cardId: x.cardId ?? c.cardId, positionId: c.positionId, orientation: x.orientation ?? c.orientation, contextual: cut(x.contextual, 3000), traditional: cut(x.traditional || `${card.name_ko}: ${card[c.orientation].join(', ')}`, 3000), shadow: cut(x.shadow || '이 카드의 힘이 지나치거나 모자랄 때를 함께 살펴보세요.', 3000) }
+  })
+  return { ...j, title: cut(j.title || String(j.summary ?? '').slice(0, 40), 120), summary: cut(j.summary, 3000), situation: cut(j.situation, 3000) || undefined, flow: cut(j.flow, 3000) || undefined,
+    keywords: lines(j.keywords, 40, 12), cards: cards.every(Boolean) ? cards : got, relationships: cut(j.relationships, 3000), overall: cut(j.overall, 3000),
+    opportunities: lines(j.opportunities), obstacles: lines(j.obstacles), advice: lines(j.advice), alternatives: lines(j.alternatives), followups: lines(j.followups),
+    limitations: cut(j.limitations || '타로는 가능성을 비춰 보는 도구예요. 결정은 스스로의 판단으로 해 주세요.', 3000) }
+}
 /** AI가 돌려준 카드 목록이 확정 카드와 정확히 같은지 확인하고 확정 순서로 정렬한다. */
 export function matchCards(v: Interpretation, input: InterpretInput): Interpretation {
   const cards = input.cards.map(c => v.cards.find(x => x.positionId === c.positionId && x.cardId === c.cardId && x.orientation === c.orientation))
@@ -228,7 +253,7 @@ const cardData = (input: InterpretInput) => input.cards.map(c => {
 export const taskOf = (input: InterpretInput): Task => input.focus ? 'chat' : input.detail === 'deep' ? 'deep' : 'read'
 export async function interpretWithAi(b: Base, input: InterpretInput, history: unknown, pick: { avoid?: string[]; only?: string; first?: string; test?: boolean; onText?: (text: string, model: string) => void } = {}) {
   return callJson({ ...b, ...pick, task: taskOf(input), system: READ_SYSTEM, schema: zInterpretation, data: { question: input.question, focus: input.focus, style: input.style, detail: input.detail, spread: input.spread.name, history, cards: cardData(input) },
-    check: (v: Interpretation) => { if (!v.situation || !v.flow) throw new AiFail('bad_schema', 'situation과 flow는 필수다'); return matchCards(v, input) } })
+    mend: j => mendReading(j, input), check: (v: Interpretation) => matchCards(v, input) })
 }
 export async function chatWithAi(b: Base, data: { task: string } & Record<string, unknown>, first?: string) {
   return callJson({ ...b, first, task: data.task === 'compare' ? 'review' : 'chat', system: CHAT_SYSTEM, schema: z.object({ message: z.string().trim().min(1).max(2000) }), data })
