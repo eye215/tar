@@ -348,6 +348,18 @@ describe('외부 AI', () => {
     try { a = await v.ok('POST', '/ai/sync', {}); expect(a.models.some((m: any) => m.id === 'nvidia/nemotron-3-ultra-550b-a55b:free')).toBe(false); expect(a.models.find((m: any) => m.id === 'z-ai/glm-5.3:free').dead).toBe(false) } finally { or.data = keep }
     expect(JSON.stringify(a) + JSON.stringify(await db.query('select * from ai_usage_logs')) + JSON.stringify(await db.query('select * from ai_state'))).not.toContain('SECRET')
   })
+  it('점검에 실패한 모델은 상담 때 건너뛰고, OpenRouter에서 한 모델만 붐비면 다른 모델은 그대로 부른다', async () => {
+    const busy = () => new Response('{"error":{"message":"model is temporarily rate-limited upstream"}}', { status: 429 })
+    const { v, asks } = await setup({ openrouter: 'O', gemini: 'G' }, a => a.model === 'gemini-3.6-flash' ? '' : a.model.includes('super-vl') ? busy() : good(a))
+    expect(await v.ok('POST', '/ai/test', { key: 'gemini:gemini-3.6-flash' })).toMatchObject({ ok: false, code: 'empty' })
+    expect(await v.ok('POST', '/ai/test', { key: 'openrouter:nvidia/nemotron-3.5-super-vl:free' })).toMatchObject({ ok: false, code: 'busy' })
+    expect((await v.ok('POST', '/ai/test', { key: 'openrouter:z-ai/glm-5.3:free' })).ok).toBe(true)          // 옆 모델이 붐벼도 이 모델은 불러 본다
+    expect((await v.ok('GET', '/ai/admin')).models.find((m: any) => m.id === 'gemini-3.6-flash').skip).toBe(true)
+    asks.length = 0; const r = await v.draw('오늘 하루 어떨까?'); await v.ok('POST', `/readings/${r.id}/interpret`, {})
+    expect(asks.some(a => a.model === 'gemini-3.6-flash')).toBe(false); expect(asks.filter(a => a.p === 'openrouter').length).toBeGreaterThan(1)
+    const full = await setup({ openrouter: 'O' }, () => new Response('{"error":{"message":"Rate limit exceeded: free-models-per-day"}}', { status: 429 }))
+    expect((await full.v.raw('POST', '/plan', { question: '오늘 하루 어떨까?' })).status).toBe(503); expect(full.asks.length).toBe(1)   // 내 한도가 찬 것이면 한 번만 두드린다
+  })
   it('품질 시험: 같은 질문과 카드로 해석을 받아 다른 계열 AI가 100점 만점으로 채점한다', async () => {
     const { v, asks } = await setup({ gemini: 'G', openrouter: 'O' })
     const q = await v.ok('POST', '/ai/quality', { key: 'gemini:gemini-3.6-flash' })
@@ -367,7 +379,7 @@ describe('외부 AI', () => {
     const last = await v.ok('GET', `/readings/${r.id}`); expect(last.interpretations.length).toBe(3); expect(last.status).toBe(after.status)
   })
   it('자동: 다 쓴 곳은 건너뛰고 다음 회사로 넘어가며 카드는 그대로다', async () => {
-    const { v, asks } = await setup({ nvidia: 'N', openrouter: 'O', gemini: 'G' }, a => a.p === 'gemini' ? good(a) : new Response('', { status: 429 }))
+    const { v, asks } = await setup({ nvidia: 'N', openrouter: 'O', gemini: 'G' }, a => a.p === 'gemini' ? good(a) : new Response('{"error":{"message":"Rate limit exceeded: free-models-per-min"}}', { status: 429 }))
     const r = await v.draw('오늘 하루 어떨까?'); expect(asks.map(a => a.p)).toEqual(['openrouter', 'nvidia', 'gemini'])
     asks.length = 0
     await v.ok('POST', `/readings/${r.id}/interpret`, { detail: 'deep' }); expect(asks.map(a => a.p)).toEqual(['gemini'])    // 방금 가득 찬 두 곳은 다시 두드리지 않는다

@@ -6,7 +6,7 @@ import { Dialog, Failed, Header, Loading, useToast } from '../ui.tsx'
 
 type Test = { at: string; ok: boolean; ms: number | null; message: string; actual?: string }
 type Quality = { at: string; total: number | null; parts: Record<string, number>; comment: string; judge: string | null }
-type Model = { key: string; provider: string; id: string; name: string; family: string; context: number | null; json: boolean; free: boolean; opt: boolean; why: string; dead: boolean; on: boolean; roles: string[]; ok: number; fail: number; ms: number | null; test: Test | null; quality: Quality | null }
+type Model = { key: string; provider: string; id: string; name: string; family: string; context: number | null; json: boolean; free: boolean; opt: boolean; why: string; dead: boolean; on: boolean; skip: boolean; roles: string[]; ok: number; fail: number; ms: number | null; test: Test | null; quality: Quality | null }
 type Provider = { provider: string; label: string; key: boolean; confirmed: boolean; ready: boolean; sync: { at: string; ok: boolean; count: number; error: string | null } | null; todayOk: number; todayFail: number; error: string | null; lastTest: string | null; note: string | null }
 type Admin = { tasks: Record<string, string>; routes: Record<string, string[]>; defaults: Record<string, string[]>; families: Record<string, string>; providers: Provider[]; off: { label: string; key: boolean; why: string }[]; models: Model[] }
 const when = (v: string) => new Date(v).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })
@@ -37,6 +37,7 @@ export function AiPage() {
       <span className="block text-[13px] text-soft">{[m.dead ? `꺼짐: ${m.why}` : m.free ? `무료 (${m.why})` : m.why, m.json && 'JSON 형식 지원', m.context && `문맥 ${Math.round(m.context / 1000).toLocaleString()}천 토큰`, m.roles.length > 0 && `역할: ${m.roles.join(', ')}`].filter(Boolean).join(' · ')}</span>
       {m.ok + m.fail > 0 && <span className="block text-[13px] text-soft">상담 {m.ok + m.fail}번 중 {Math.round(m.ok / (m.ok + m.fail) * 100)}% 성공{m.ms != null && `, 평균 ${secs(m.ms)}`}</span>}
       {m.test && <span className="block text-[13px]">{m.test.ok ? '✅' : '❌'} {when(m.test.at)} 테스트: {m.test.message}{m.test.ms != null && ` (${secs(m.test.ms)})`}{m.test.actual && `, 실제 답한 모델 ${m.test.actual}`}</span>}
+      {m.skip && m.on && <span className="block text-[13px] text-bad">테스트에 실패해서 상담 때는 건너뛰어요. 다시 테스트가 되면 써요.</span>}
       {m.quality && <span className="block text-[13px]">{m.quality.total != null ? <>품질 <b>{m.quality.total}점</b> ({PARTS.map(([k, l, max]) => `${l} ${Math.round(m.quality!.parts[k] ?? 0)}/${max}`).join(', ')}). 채점: {m.quality.judge}</> : m.quality.comment}</span>}</div>
       <input type="checkbox" role="switch" aria-label={`${m.name} 사용`} className="mt-1 size-6 shrink-0 accent-up" checked={m.on} disabled={!!busy || m.dead || !(m.free || m.opt)} onChange={e => void toggle(m, e.target.checked)} /></div>
     {testable(m) && <div className="mt-2 flex gap-2"><button className="toggle !py-1.5 !text-[13px]" disabled={!!busy} onClick={() => void one(m)}>{busy === m.key ? '기다리는 중…' : '연결 테스트'}</button><button className="toggle !py-1.5 !text-[13px]" disabled={!!busy} onClick={() => void grade(m)}>품질 시험</button></div>}

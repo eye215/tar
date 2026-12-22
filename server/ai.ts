@@ -39,8 +39,10 @@ export function gate(env: AiEnv): { ok: true } | { ok: false; reason: string } {
 
 class AiFail extends Error { code: string; constructor(code: string, msg = code) { super(msg); this.code = code } }
 const codeOf = (e: unknown) => e instanceof AiFail ? e.code : (e as Error)?.name === 'TimeoutError' ? 'timeout' : 'network'
-export const WHY: Record<string, string> = { rate_limited: '무료 사용량이 가득 찼어요', timeout: '응답이 너무 늦었어요', network: '연결하지 못했어요', http_401: '키가 맞지 않아요', http_403: '키에 권한이 없어요', http_402: '결제가 필요하다고 해요', http_404: '모델이 없어졌어요', not_free: '무료가 아니게 됐어요', cut_off: '답이 중간에 끊겼어요', bad_json: '답의 형식이 맞지 않았어요', bad_schema: '답에 빠진 항목이 있었어요', card_mismatch: '카드를 다르게 적어서 버렸어요', empty: '빈 답이 왔어요', budget: '오늘 무료분을 아끼려고 건너뛰었어요' }
-const say = (code: string) => WHY[code] ?? (/^http_5/.test(code) ? 'AI 서버에 문제가 있었어요' : '답을 쓸 수 없었어요')
+export const WHY: Record<string, string> = { rate_limited: '무료 사용량이 가득 찼어요', busy: '그 모델에 사람이 몰려 잠시 막혔어요', timeout: '응답이 너무 늦었어요', network: '연결하지 못했어요', http_401: '키가 맞지 않아요', http_403: '키에 권한이 없어요', http_402: '결제가 필요하다고 해요', http_404: '모델이 없어졌어요', not_free: '무료가 아니게 됐어요', cut_off: '답이 중간에 끊겼어요', bad_json: '답의 형식이 맞지 않았어요', bad_schema: '답에 빠진 항목이 있었어요', card_mismatch: '카드를 다르게 적어서 버렸어요', empty: '빈 답이 왔어요', budget: '오늘 무료분을 아끼려고 건너뛰었어요' }
+const say = (code: string) => WHY[code] ?? `${/^http_5/.test(code) ? 'AI 서버에 문제가 있었어요' : '답을 쓸 수 없었어요'} (${code})`
+/** 점검에서 이렇게 실패한 모델은 상담 때 부르지 않는다. 잠깐 붐비거나 서버가 흔들린 것은 다시 불러 본다. */
+const BROKEN = /^(empty|bad_json|bad_schema|bad_response|timeout|cut_off|cf_error|http_4\d\d)$/
 
 /** 한 모델에게 한 번 묻는다. 응답 원문이나 키는 오류에 담지 않는다. */
 async function generate(env: AiEnv, m: Model, system: string, user: string, signal: AbortSignal): Promise<{ text: string; tokens: number | null; model: string }> {
@@ -63,19 +65,22 @@ async function generate(env: AiEnv, m: Model, system: string, user: string, sign
     : createOpenRouter({ apiKey: env.keys.openrouter!, fetch: f, extraBody: { provider: { max_price: { prompt: 0, completion: 0 } } } })(m.id)   // 가격 0이 아닌 곳으로는 보내지 않게 요청마다 건다
   let text: string, finish: string | undefined, tokens: number | null = null, actual = m.id
   try {
-    const r = await generateText({ model: lm, system, prompt: user, maxRetries: 0, abortSignal: signal, temperature: 0.7, maxOutputTokens: OUT_TOKENS, ...(m.json ? { output: Output.json() } : {}) })
+    const solo = m.provider === 'gemini' && m.id.startsWith('gemma')   // Gemma는 시스템 지시를 따로 받지 않는다
+    const r = await generateText({ model: lm, ...(solo ? { prompt: `${system}\n\n${user}` } : { system, prompt: user }), maxRetries: 0, abortSignal: signal, temperature: 0.7, maxOutputTokens: OUT_TOKENS, ...(m.json ? { output: Output.json() } : {}) })
     if (Number((r.providerMetadata as any)?.openrouter?.usage?.cost) > 0) throw new AiFail('not_free')
     text = r.text; finish = r.finishReason; tokens = r.usage?.totalTokens || (r.usage as any)?.raw?.totalTokenCount || null; actual = r.response?.modelId || m.id
   } catch (e: any) {
     if (e instanceof AiFail || signal.aborted) throw e
     if (e?.name === 'AI_NoObjectGeneratedError') { text = e.text ?? ''; finish = e.finishReason; tokens = e.usage?.totalTokens || null; actual = e.response?.modelId || m.id }   // JSON이 아니어도 아래에서 직접 읽어 본다
-    else if (typeof e?.statusCode === 'number') throw new AiFail(e.statusCode === 429 ? 'rate_limited' : `http_${e.statusCode}`)
+    // OpenRouter의 429는 내 하루·분당 한도일 때와, 그 모델만 잠시 붐비는 때가 있다
+    else if (typeof e?.statusCode === 'number') throw new AiFail(e.statusCode !== 429 ? `http_${e.statusCode}` : m.provider === 'openrouter' && !/free-models-per|rate limit exceeded/i.test(String(e.responseBody ?? '')) ? 'busy' : 'rate_limited')
     else throw new AiFail(String(e?.name).startsWith('AI_') ? 'bad_response' : 'network')
   }
   if (finish === 'length') throw new AiFail('cut_off')
   return { text: clean(text), tokens, model: actual }
 }
 
+type TestResult = { at: string; ok: boolean; ms: number | null; code: string | null; message: string; actual?: string }
 type Tried = { model: string; code: string }
 export type AiResult<T> = { value: T; provider: string; model: string; modelKey: string; ms: number; fallback: boolean; retried: boolean; tried: Tried[] } | { value: null; reason: string; tried: Tried[] }
 type CallOpts<T> = {
@@ -87,7 +92,9 @@ async function callJson<T>(o: CallOpts<T>): Promise<AiResult<T>> {
   const g = gate(o.env), tried: Tried[] = []
   if (!g.ok) return { value: null, reason: g.reason, tried }
   const [catalog, prefs] = [await loadCatalog(o.q, o.owner, o.env), await loadPrefs(o.q, o.owner)]
-  const models = o.only ? catalog.models.filter(m => m.key === o.only && usable(o.env, m.provider) && (m.free || m.opt)) : lineup(o.env, catalog, prefs, o.task, o.first).filter(m => !o.avoid?.includes(lineage(m.id)))
+  const tests = o.only ? {} : await getState<Record<string, TestResult>>(o.q, o.owner, 'tests') ?? {}
+  const models = o.only ? catalog.models.filter(m => m.key === o.only && usable(o.env, m.provider) && (m.free || m.opt))
+    : lineup(o.env, catalog, prefs, o.task, o.first).filter(m => !o.avoid?.includes(lineage(m.id)) && !BROKEN.test(tests[m.key]?.code ?? ''))
   if (!models.length) return { value: null, reason: o.only ? '그 모델은 지금 쓸 수 없어요.' : o.avoid ? '의견을 받을 다른 AI가 없어요.' : '켜져 있는 무료 AI 모델이 없어요.', tried }
   const today = `created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'`
   const recent = await o.q.query<{ provider: string; model: string; n: number; min: number; today: number; tokens: number; unknown: number; full: boolean; real: number }>(
@@ -106,7 +113,7 @@ async function callJson<T>(o: CallOpts<T>): Promise<AiResult<T>> {
   const total = AbortSignal.timeout(TOTAL_TIMEOUT)
   let last = spent.size ? '무료 AI를 지금은 다 썼어요. 잠시 뒤에 다시 쓸 수 있어요.' : 'AI 응답을 받지 못했어요.', tries = 0
   for (const m of models) {
-    if (spent.has(pool(m))) { tried.push({ model: m.id, code: 'rate_limited' }); continue }
+    if (!o.only && spent.has(pool(m))) { tried.push({ model: m.id, code: 'rate_limited' }); continue }   // 직접 고른 모델은 그대로 불러 본다
     if (tries++ >= MAX_TRIES) break
     let fix: string | null = null
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -196,7 +203,6 @@ export async function chatWithAi(b: Base, data: { task: string } & Record<string
   return callJson({ ...b, first, task: data.task === 'compare' ? 'review' : 'chat', system: CHAT_SYSTEM, schema: z.object({ message: z.string().trim().min(1).max(2000) }), data })
 }
 
-type TestResult = { at: string; ok: boolean; ms: number | null; code: string | null; message: string; actual?: string }
 type Quality = { at: string; total: number | null; parts: Record<string, number>; comment: string; judge: string | null; ms: number }
 /** 모델 하나에 짧게 물어 실제로 답하는지 본다. 상담 내용은 보내지 않는다. */
 export async function testModel(q: Q, owner: string, env: AiEnv, key: string): Promise<TestResult> {
@@ -247,7 +253,7 @@ export async function aiAdmin(q: Q, owner: string, env: AiEnv, refresh = false) 
     models: catalog.models.map(m => {
       const u = rows.find(r => r.provider === m.provider && r.model === m.id), f = family(m.id)
       return { key: m.key, provider: m.provider, id: m.id, name: m.name, family: f, context: m.context, json: m.json, free: m.free, opt: !!m.opt, why: m.dead ?? m.why, dead: !!m.dead, on: enabled(m, prefs),
-        roles: (Object.keys(TASKS) as Task[]).filter(t => routes[t].includes(f)).map(t => TASKS[t]), ok: u?.ok ?? 0, fail: u?.fail ?? 0, ms: u?.ms ?? null, test: tests[m.key] ?? null, quality: quality[m.key] ?? null }
+        skip: !!m.free && BROKEN.test(tests[m.key]?.code ?? ''), roles: (Object.keys(TASKS) as Task[]).filter(t => routes[t].includes(f)).map(t => TASKS[t]), ok: u?.ok ?? 0, fail: u?.fail ?? 0, ms: u?.ms ?? null, test: tests[m.key] ?? null, quality: quality[m.key] ?? null }
     }),
   }
 }
