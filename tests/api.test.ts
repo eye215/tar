@@ -242,7 +242,10 @@ describe('외부 AI', () => {
       asks.push(a)
       const out = await reply(a)
       if (out instanceof Response) return out
-      const text = typeof out === 'string' ? out : JSON.stringify(out)
+      const text = typeof out === 'string' ? out : JSON.stringify(out), half = Math.ceil(text.length / 2), parts = [text.slice(0, half), text.slice(half)]
+      const sse = (l: unknown[]) => new Response(l.map(x => `data: ${typeof x === 'string' ? x : JSON.stringify(x)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } })
+      if (url.includes('streamGenerateContent')) return sse(parts.map((t, i) => ({ candidates: [{ content: { parts: [{ text: t }] }, ...(i ? { finishReason: 'STOP' } : {}) }], ...(i ? { usageMetadata: { totalTokenCount: 10 } } : {}) })))
+      if (b.stream) return sse([...parts.map((t, i) => ({ id: '1', model: a.model, choices: [{ index: 0, delta: { content: t }, ...(i ? { finish_reason: 'stop' } : {}) }], ...(i ? { usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 5, cost: 0 } } : {}) })), '[DONE]'])
       return p === 'gemini' ? Response.json({ candidates: [{ content: { parts: [{ text }] }, finishReason: 'STOP' }], usageMetadata: { totalTokenCount: 10 } })
         : Response.json({ id: '1', model: a.model, choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 5, cost: 0 } })
     }
@@ -359,6 +362,20 @@ describe('외부 AI', () => {
     expect(asks.some(a => a.model === 'gemini-3.6-flash')).toBe(false); expect(asks.filter(a => a.p === 'openrouter').length).toBeGreaterThan(1)
     const full = await setup({ openrouter: 'O' }, () => new Response('{"error":{"message":"Rate limit exceeded: free-models-per-day"}}', { status: 429 }))
     expect((await full.v.raw('POST', '/plan', { question: '오늘 하루 어떨까?' })).status).toBe(503); expect(full.asks.length).toBe(1)   // 내 한도가 찬 것이면 한 번만 두드린다
+  })
+  it('해석을 글자가 오는 대로 흘려보내고, 막힌 AI에서 다음 AI로 넘어가면 처음부터 다시 쓴다', async () => {
+    const { v, asks } = await setup({ gemini: 'G', nvidia: 'N' }, a => a.p === 'gemini' && !a.plan ? new Response('{}', { status: 500 }) : good(a))
+    const r = await v.draw('오늘 하루 어떨까?'); asks.length = 0
+    const res = await v.raw('POST', `/readings/${r.id}/interpret`, { detail: 'normal', stream: true }); expect(res.status).toBe(200)
+    const lines = async (x: { text: string }): Promise<any[]> => x.text.trim().split('\n').map(l => JSON.parse(l))
+    const ev = await lines(res)
+    expect(ev.at(-1)).toEqual({ t: 'done' }); expect(ev.filter(e => e.t === 'reset').length).toBe(1); expect(ev.filter(e => e.t === 'd').length).toBeGreaterThan(1)
+    const text = ev.filter(e => e.t === 'd').map(e => e.s).join(''), after = await v.ok('GET', `/readings/${r.id}`)
+    expect(JSON.parse(text).summary).toBe(after.interpretations[0].result.summary); expect(after.interpretations[0]).toMatchObject({ source: 'ai', provider: 'nvidia', fallback: true }); expect(after.cards).toEqual(r.cards)
+    expect(asks.at(-1)!.body.stream).toBe(true)
+    const bad = await setup({ gemini: 'G' }, a => a.plan ? good(a) : new Response('{}', { status: 500 })), r2 = await bad.v.draw('오늘 하루 어떨까?')
+    const ev2 = await lines(await bad.v.raw('POST', `/readings/${r2.id}/interpret`, { stream: true }))
+    expect(ev2.at(-1)).toMatchObject({ t: 'error', code: 'ai_failed' }); expect((await bad.v.ok('GET', `/readings/${r2.id}`)).interpretations).toEqual([])
   })
   it('품질 시험: 같은 질문과 카드로 해석을 받아 다른 계열 AI가 100점 만점으로 채점한다', async () => {
     const { v, asks } = await setup({ gemini: 'G', openrouter: 'O' })

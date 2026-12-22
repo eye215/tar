@@ -26,7 +26,7 @@ export async function client(db: Db, over: Partial<Deps> = {}, login = true) {
   const raw = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}, signal?: AbortSignal) => {
     const res = await app.request('http://app.test/api' + path, { method, signal, headers: { host: 'app.test', cookie, ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers }, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) })
     const text = await res.text()
-    return { status: res.status, text, json: text ? JSON.parse(text) : null, headers: res.headers }
+    return { status: res.status, text, json: text && !res.headers.get('content-type')?.includes('ndjson') ? JSON.parse(text) : null, headers: res.headers }
   }
   if (login) {
     const r = await raw('POST', '/auth/login', { email: 'me@test.dev', password: 'correct' })

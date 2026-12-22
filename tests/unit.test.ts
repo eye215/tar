@@ -149,3 +149,14 @@ describe('긴 질문의 주제', () => {
   })
   it('짧은 관계 질문은 그대로 관계 배열', () => { expect(planLocal({ question: '회사 동료랑 사이가 나빠졌어 어떡하지', hasReading: false, pendingQuestion: null }).spread!.name).toContain('관계') })
 })
+
+describe('쓰다 만 해석 읽기', () => {
+  it('글자가 어디서 끊겨도 그때까지 온 내용을 꺼낸다', async () => {
+    const { partial } = await import('../web/src/api.ts')
+    const full = JSON.stringify({ title: '천천히 "한 걸음"', summary: '줄\n바꿈', keywords: ['가', '나'], cards: [{ positionId: 'p1', cardId: 'major_0', contextual: '지금은 {준비}할 때' }, { positionId: 'p2', cardId: 'cups_3', contextual: '둘째' }], overall: '끝' })
+    let last: any = null, grew = 0
+    for (let i = 1; i <= full.length; i++) { const v = partial('<x>' + full.slice(0, i)); expect(v).not.toBeNull(); if (JSON.stringify(v) !== JSON.stringify(last)) grew++; last = v }
+    expect(last).toEqual(JSON.parse(full)); expect(grew).toBeGreaterThan(40)
+    expect(partial('{"title":"가나')).toEqual({ title: '가나' }); expect(partial('{"title":"가","cards":[{"positionId":"p1","car')).toEqual({ title: '가', cards: [{ positionId: 'p1' }] }); expect(partial('아직')).toBeNull()
+  })
+})

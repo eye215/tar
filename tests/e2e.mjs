@@ -39,7 +39,7 @@ await check('AUTH', '로그인 실패 안내 후 로그인', async () => {
   await page.getByLabel('비밀번호').fill(PW); await btn('들어가기').click(); await page.getByText('최근 상담').waitFor(); await shot('02-home')
 })
 await check('Q29a', '질문에서 배열까지', async () => {
-  await page.getByLabel('고민을 편하게 적어주세요').fill('지금 회사에서 이직을 준비하는 게 좋을까요?'); await btn('물어보기').click()
+  await page.getByLabel('고민을 편하게 적어주세요').fill('지금 회사에서 이직을 준비하는 게 좋을까요?'); await btn('심층 분석').click(); eq(await btn('심층 분석').getAttribute('aria-pressed'), 'true'); await btn('일반 분석').click(); await shot('02b-depth'); await btn('물어보기').click()
   await page.getByRole('link', { name: '자리 보고 카드 섞기' }).waitFor(); await page.waitForTimeout(200); await shot('03-chat')
   await page.getByRole('link', { name: '자리 보고 카드 섞기' }).click(); await btn('카드 섞기').waitFor(); await shot('04-plan')
   await btn('카드 섞기').click(); await page.getByText('0/6').waitFor(); await shot('05-deck')
@@ -82,7 +82,7 @@ await check('Q22', '확정 전까지 카드 ID가 네트워크에 없다', async
 })
 await check('Q29b', '공개·자동 해석·저장', async () => {
   await page.getByRole('button', { name: /^1번째 .* 공개하기/ }).click(); await page.getByText('남은 카드도 눌러서').waitFor(); await page.waitForTimeout(500); await shot('09-reveal')
-  await btn('한꺼번에 공개').click(); await btn('심층 분석').waitFor(); await shot('09b-choice'); await btn('일반 분석').click(); await page.getByText('카드별로 보기').waitFor(); await page.waitForTimeout(500); await page.evaluate(() => scrollTo(0, 0)); await shot('10-reading')
+  await btn('한꺼번에 공개').click(); await page.getByText('카드별로 보기').waitFor(); await page.waitForTimeout(500); await page.evaluate(() => scrollTo(0, 0)); await shot('10-reading')
   eq(await page.locator('article [data-mini]').count(), 36); eq(await page.locator('article li').nth(2).locator('[data-mini].bg-up').count(), 1)   // 카드마다 배열 속 자리를 보여준다
   await page.screenshot({ path: `${OUT}/11-reading-full.png`, fullPage: true })
 })
@@ -94,7 +94,7 @@ await check('Q18', '후속 재해석은 같은 카드', async () => {
 await check('Q12', '보충 카드는 같은 덱에서', async () => {
   await page.getByLabel('이어서 물어보기').fill('조언 카드 한 장 더 뽑아줘'); await btn('보내기').click(); await page.getByRole('link', { name: '자리 보고 카드 섞기' }).click()
   await btn('남은 카드 펼치기').click(); await page.getByText('0/1').waitFor(); eq(await page.getByRole('button', { name: /이미 뽑은 자리/ }).count(), 6)
-  await btn('자동으로 고르기').click(); await page.getByText('1/1').waitFor(); await btn('이대로 확정').click(); await btn('한꺼번에 공개').click(); await btn('일반 분석').click(); await page.getByText('카드별로 보기').waitFor()
+  await btn('자동으로 고르기').click(); await page.getByText('1/1').waitFor(); await btn('이대로 확정').click(); await btn('한꺼번에 공개').click(); await page.getByText('카드별로 보기').waitFor()
 })
 await check('Q13', '덱을 펼쳐 브라우저에서 해시 재계산', async () => {
   await page.getByRole('link', { name: '덱 확인' }).click(); await btn('덱 펼쳐서 확인하기').click(); await btn('펼치기', { exact: true }).click(); await page.getByText('처음 그대로예요').waitFor(); await shot('13-verify')
@@ -105,7 +105,7 @@ await check('Q19', '실제 결과를 일지에 따로 기록', async () => {
   await page.getByText('면접을 한 번 봤다').waitFor(); await btn('리딩 비교').click(); for (const b of await page.getByLabel('비교에 넣기').all()) await b.check(); await btn('비교', { exact: true }).click(); await page.getByText(/겹친 카드/).waitFor(); await btn('닫기').click(); await shot('16-topic')
 })
 await check('PHYS', '실물 카드 입력', async () => {
-  await page.goto(URL_ + '/physical'); await page.getByLabel('질문').fill('실물로 뽑아본 고민'); await page.getByLabel('1번 카드', { exact: true }).selectOption('major_17'); await btn('해석하기').click(); await btn('일반 분석').click(); await page.getByText('카드별로 보기').waitFor()
+  await page.goto(URL_ + '/physical'); await page.getByLabel('질문').fill('실물로 뽑아본 고민'); await page.getByLabel('1번 카드', { exact: true }).selectOption('major_17'); await btn('해석하기').click(); await page.getByText('카드별로 보기').waitFor()
 })
 await check('CARD', '도감·통계·설정', async () => {
   await page.goto(URL_ + '/cards'); await page.getByRole('button', { name: /바보/ }).first().waitFor(); eq(await page.locator('li button').count(), 78); await shot('17-cards'); await page.getByRole('button', { name: /바보/ }).first().click(); await page.getByText('The Fool').waitFor(); await shot('18-card')
@@ -171,7 +171,7 @@ await check('Q25', '키보드만으로 선택, 모션 감소', async () => {
   await page.getByRole('link', { name: '자리 보고 카드 섞기' }).focus(); await page.keyboard.press('Enter'); await btn('카드 섞기').focus(); await page.keyboard.press('Enter'); await page.getByText('0/1').waitFor()
   await slot(1).focus(); await page.keyboard.press('End'); eq(await page.evaluate(() => document.activeElement.dataset.slot), '78'); await page.keyboard.press('ArrowLeft'); await page.keyboard.press('Enter'); await page.getByText('1/1').waitFor()
   await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => b.textContent.includes('이대로 확정') && !b.disabled))   // 선택이 저장된 뒤에야 눌린다
-  await btn('이대로 확정').focus(); await page.keyboard.press('Enter'); await page.getByRole('button', { name: /공개하기/ }).focus(); await page.keyboard.press('Enter'); await btn('심층 분석').focus(); await page.keyboard.press('Enter'); await page.getByText('카드별로 보기').waitFor()
+  await btn('이대로 확정').focus(); await page.keyboard.press('Enter'); await page.getByRole('button', { name: /공개하기/ }).focus(); await page.keyboard.press('Enter'); await page.getByText('카드별로 보기').waitFor()
 })
 await check('PWA', '오프라인 새로고침은 껍데기만, 상담 내용은 캐시에 없음', async () => {
   await page.waitForFunction(() => navigator.serviceWorker.controller); await ctx.setOffline(true); await page.reload(); await page.getByText('점술소에 연결되지 않았어요').waitFor()

@@ -16,7 +16,8 @@ export function ChatList() {
       : <State mood="listen" title="아직 나눈 이야기가 없어요"><Link to="/" className="btn-main mt-2">첫 상담 시작하기</Link></State>}</div></>
 }
 
-type Pending = { question: string; key: string; topicId?: string; local?: boolean }
+type Depth = 'normal' | 'deep'
+type Pending = { question: string; key: string; topicId?: string; local?: boolean; depth?: Depth }
 export function Chat() {
   const { id } = useParams(), nav = useNavigate(), loc = useLocation(), toast = useToast()
   const conv = useQuery<Conversation>({ queryKey: ['conversation', id], queryFn: get(`/conversations/${id}`), enabled: !!id })
@@ -24,19 +25,21 @@ export function Chat() {
   const draftKey = `draft:${id ?? 'new'}`, [text, setText] = useState(() => sessionStorage.getItem(draftKey) ?? '')
   const abort = useRef<AbortController | null>(null), end = useRef<HTMLDivElement>(null), alive = useRef(true), [hide, setHide] = useState(false), keep = `pending:${id ?? 'new'}`
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  const [depth, setDepth] = useState<Depth>(() => localStorage.getItem(`depth:${id}`) === 'deep' ? 'deep' : 'normal')
   const edit = (v: string) => { setText(v); v ? sessionStorage.setItem(draftKey, v) : sessionStorage.removeItem(draftKey) }
 
   const reread = useCallback(async (readingId: string, focus: string, convId: string) => {
     const ac = abort.current = new AbortController(); setBusy('read'); setError(null)
     setHide(false)
-    try { await patient(`/readings/${readingId}/interpret`, { focus }, { key: newKey(), signal: ac.signal }) }
+    try { await patient(`/readings/${readingId}/interpret`, { focus }, { key: newKey(), signal: ac.signal, max: 130 }) }
     catch (e) { toast(e instanceof ApiError && e.code === 'ai_failed' ? `${e.message} 카드 화면에서 다른 AI나 기본 해석을 고를 수 있어요.` : messageOf(e)) } finally { setBusy(null); await qc.invalidateQueries({ queryKey: ['conversation', convId] }) }
   }, [toast])
   const send = useCallback(async (p: Pending) => {
     const ac = new AbortController(); abort.current = ac
     setPending(p); setError(null); setAiDown(false); setBusy('plan'); setHide(false); kept.set(keep, p)
     try {
-      const r = await patient('/plan', { question: p.question, conversationId: id ?? null, topicId: p.topicId ?? null, ...(p.local ? { local: true } : {}) }, { key: p.key, signal: ac.signal })
+      const r = await patient('/plan', { question: p.question, conversationId: id ?? null, topicId: p.topicId ?? null, depth: p.depth ?? 'normal', ...(p.local ? { local: true } : {}) }, { key: p.key, signal: ac.signal })
+      localStorage.setItem(`depth:${r.conversationId ?? id}`, p.depth ?? 'normal')   // 이 상담의 풀이 깊이. 카드를 뒤집으면 이 깊이로 바로 풀이한다
       kept.drop(keep); void qc.invalidateQueries({ queryKey: ['conversations'] }); void qc.invalidateQueries({ queryKey: ['topics'] })
       if (!alive.current) { if (id) void qc.invalidateQueries({ queryKey: ['conversation', id] }); return }   // 다른 화면에 가 있으면 끌고 오지 않는다
       if (!id) { nav(`/chat/${r.conversationId}`, { replace: true }); return }
@@ -60,13 +63,13 @@ export function Chat() {
   if (id && conv.error) return <><Header title="상담" back="/chat" /><Failed error={conv.error} retry={() => conv.refetch()} /></>
   if (id && !conv.data) return <><Header title="상담" back="/chat" /><Loading /></>
   const c = conv.data
-  const submit = () => { const q = text.trim(); if (!q || busy) return; edit(''); void send({ question: q, key: newKey() }) }
+  const submit = () => { const q = text.trim(); if (!q || busy) return; edit(''); void send({ question: q, key: newKey(), depth }) }
   return (
     <div className="flex min-h-[calc(100dvh-68px-env(safe-area-inset-bottom))] flex-col md:min-h-dvh">
       <Header title={c?.title ?? '새 상담'} back="/chat">{c && <ConvMenu c={c} />}</Header>
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 px-4 py-5">
         {c?.deleted_at && <p className="panel">휴지통에 있는 상담이에요. 일지의 휴지통에서 되살리면 이어서 이야기할 수 있어요.</p>}
-        {c?.messages.map((m, i) => <Bubble key={m.id} m={m} prev={c.messages[i - 1]} c={c} busy={!!busy} reread={reread} ask={q => void send({ question: q, key: newKey() })} />)}
+        {c?.messages.map((m, i) => <Bubble key={m.id} m={m} prev={c.messages[i - 1]} c={c} busy={!!busy} reread={reread} ask={q => void send({ question: q, key: newKey(), depth })} />)}
         {pending && <><Mine>{pending.question}</Mine>
           {error && <div role="alert" className="flex items-end gap-2"><Cat mood="error" size={52} className="shrink-0" /><div className="panel !p-4"><p>{error}</p><div className="mt-3 flex flex-wrap gap-2"><button className="btn-main" onClick={() => void send(pending)}><RotateCcw size={17} aria-hidden />다시 보내기</button>{aiDown && <button className="btn-soft" onClick={() => void send({ ...pending, local: true, key: newKey() })}>AI 없이 기본 규칙으로</button>}<button className="btn-line" onClick={() => { edit(pending.question); setPending(null); setError(null); if (!id) { sessionStorage.setItem('draft:new', pending.question); nav('/', { replace: true }) } }}>고쳐 쓰기</button></div></div></div>}</>}
         <Wait open={!!busy && !hide} mood={busy === 'read' ? 'read' : 'think'} text={busy === 'read' ? '같은 카드를 다시 들여다보고 있어요…' : '어떤 자리를 펼칠지 고르고 있어요…'} onStop={() => abort.current?.abort()} onHide={() => setHide(true)} />
@@ -75,6 +78,7 @@ export function Chat() {
       </div>
       {!c?.deleted_at && <form className="sticky bottom-[calc(60px+env(safe-area-inset-bottom))] border-t border-line bg-[#FFF9EE] md:bottom-0" onSubmit={e => { e.preventDefault(); submit() }}>
         <div className="mx-auto flex max-w-2xl items-end gap-2 px-4 py-2.5">
+          <button type="button" className="toggle shrink-0 !px-3 !text-[14px]" aria-label={`분석 깊이: ${depth === 'deep' ? '심층' : '일반'}. 눌러서 바꾸기`} onClick={() => setDepth(depth === 'deep' ? 'normal' : 'deep')}>{depth === 'deep' ? '심층' : '일반'}</button>
           <textarea aria-label="이어서 물어보기" rows={1} maxLength={2000} placeholder="이어서 물어보기" className="field field-sizing-content max-h-36 resize-none" value={text} onChange={e => edit(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia('(pointer: fine)').matches) { e.preventDefault(); submit() } }} />
           {busy ? <button type="button" className="icon-btn bg-berry" aria-label="중단" onClick={() => abort.current?.abort()}><Square size={18} fill="currentColor" /></button>

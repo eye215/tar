@@ -67,8 +67,9 @@ async function historyFor(q: Q, owner: string, s: Settings, conv: string | null,
   return { readings: await digests(q, owner, rs.filter(r => isDone(r) && r.id !== skip).slice(-5)), messages: msgs.reverse().map(m => ({ role: m.role, content: clip(m.content, m.role === 'user' ? 2000 : 400) })) }
 }
 
-async function interpret(c: C, id: string, o: { style?: Settings['style']; detail?: Settings['detail']; focus?: string | null; other?: boolean; model?: string | null; local?: boolean }) {
-  const { db, ai } = c.get('deps'), owner = c.get('owner'), signal = c.req.raw.signal
+async function interpret(c: C, id: string, o: { style?: Settings['style']; detail?: Settings['detail']; focus?: string | null; other?: boolean; model?: string | null; local?: boolean }, onText?: (text: string, model: string) => void) {
+  // 글자를 흘려보내는 요청은 화면을 떠나도 끝까지 써서 저장한다
+  const { db, ai } = c.get('deps'), owner = c.get('owner'), signal = onText ? new AbortController().signal : c.req.raw.signal
   const s = await getSettings(db, owner)
   const r = await db.tx(async q => {
     const row = await lockReading(q, owner, id)
@@ -81,7 +82,7 @@ async function interpret(c: C, id: string, o: { style?: Settings['style']; detai
     const ais = r.interpretations.filter(i => i.source === 'ai')
     const g = gate(ai), useAi = g.ok && !o.local
     const res = useAi ? await interpretWithAi({ q: db, owner, env: ai, signal }, input, await historyFor(db, owner, s, r.conversation_id, id),
-      o.model ? { only: o.model } : o.other ? { avoid: ais.map(i => lineage(i.model)) } : input.focus && ais.length ? { first: family(ais.at(-1)!.model) } : {}) : null
+      { onText, ...(o.model ? { only: o.model } : o.other ? { avoid: ais.map(i => lineage(i.model)) } : input.focus && ais.length ? { first: family(ais.at(-1)!.model) } : {}) }) : null
     if (signal.aborted) throw new ApiError(499, 'aborted', '요청을 중단했어요', true)
     // AI가 답하지 못하면 기본 해석으로 몰래 바꾸지 않는다. 다시 시도할지, 다른 모델을 쓸지, 기본 해석을 볼지는 주인이 고른다
     if (res && !res.value) throw new ApiError(503, 'ai_failed', res.reason, true)
@@ -105,7 +106,7 @@ async function interpret(c: C, id: string, o: { style?: Settings['style']; detai
   }
 }
 
-async function planTurn(c: C, a: { question: string; conversationId?: string | null; topicId?: string | null; local?: boolean }) {
+async function planTurn(c: C, a: { question: string; conversationId?: string | null; topicId?: string | null; local?: boolean; depth?: 'normal' | 'deep' }) {
   const { db, ai } = c.get('deps'), owner = c.get('owner'), signal = c.req.raw.signal, { question } = a
   const s = await getSettings(db, owner)
   const existing = a.conversationId ?? null
@@ -130,7 +131,7 @@ async function planTurn(c: C, a: { question: string; conversationId?: string | n
   let plannedBy = 'local'
   const noDraw = !crisis && /뽑지\s*(마|말|않)|재추출|카드\s*없이/.test(question)
   if (useAi) {
-    const p = await planWithAi(aiBase, { question: pendingQuestion ? `${pendingQuestion}\n(추가 설명) ${question}` : question, canReuse: done.length > 0, remaining, history })
+    const p = await planWithAi(aiBase, { question: pendingQuestion ? `${pendingQuestion}\n(추가 설명) ${question}` : question, canReuse: done.length > 0, remaining, history, depth: a.depth ?? 'normal' })
     if (!p.value) throw new ApiError(503, 'ai_failed', p.reason, true)   // 아직 아무것도 저장하지 않았으므로 질문은 그대로 다시 보낼 수 있다
     // 재추출 금지 요청과 명확화 1회 제한은 모델 판단보다 우선한다
     if (!(noDraw && p.value.spread) && !(pendingQuestion && p.value.action === 'clarify')) { plan = p.value; plannedBy = 'ai' }
@@ -280,7 +281,7 @@ export function createApp(makeDeps: (c: Context) => Deps | Promise<Deps>) {
     return c.json(s)
   })
 
-  app.post('/plan', async c => c.json(await planTurn(c, await body(c, z.object({ question: zQuestion, conversationId: zId.nullish(), topicId: zId.nullish(), local: z.boolean().optional() })))))
+  app.post('/plan', async c => c.json(await planTurn(c, await body(c, z.object({ question: zQuestion, conversationId: zId.nullish(), topicId: zId.nullish(), local: z.boolean().optional(), depth: z.enum(['normal', 'deep']).optional() })))))
   app.post('/readings/:id/followup', async c => {
     const r = await loadReading(c.get('deps').db, c.get('owner'), uuid(c))
     const { question } = await body(c, z.object({ question: zQuestion }))
@@ -398,8 +399,19 @@ export function createApp(makeDeps: (c: Context) => Deps | Promise<Deps>) {
   })
   app.post('/readings/:id/interpret', async c => {
     const id = uuid(c)
-    const b = await body(c, z.object({ style: zStyle.optional(), detail: zDetail.optional(), focus: zQuestion.nullish(), other: z.boolean().optional(), model: z.string().max(200).nullish(), local: z.boolean().optional() }))
-    return c.json(await interpret(c, id, b))
+    const b = await body(c, z.object({ style: zStyle.optional(), detail: zDetail.optional(), focus: zQuestion.nullish(), other: z.boolean().optional(), model: z.string().max(200).nullish(), local: z.boolean().optional(), stream: z.boolean().optional() }))
+    if (!b.stream) return c.json(await interpret(c, id, b))
+    // 한 줄에 사건 하나: reset(다른 AI로 넘어감), d(이어지는 글자), done, error
+    const enc = new TextEncoder(); let ctl!: ReadableStreamDefaultController<Uint8Array>, open = true, sent = '', cur = ''
+    const rs = new ReadableStream<Uint8Array>({ start(x) { ctl = x }, cancel() { open = false } })
+    const send = (o: object) => { if (open) try { ctl.enqueue(enc.encode(JSON.stringify(o) + '\n')) } catch { open = false } }
+    const work = interpret(c, id, b, (text, model) => {
+      if (model !== cur || !text.startsWith(sent)) { cur = model; sent = ''; send({ t: 'reset', model }) }
+      if (text.length > sent.length) { send({ t: 'd', s: text.slice(sent.length) }); sent = text }
+    }).then(() => send({ t: 'done' }), e => send({ t: 'error', code: e instanceof ApiError ? e.code : 'internal', message: e instanceof ApiError ? e.message : '잠시 문제가 생겼어요. 다시 시도해 주세요' }))
+      .finally(() => { try { ctl.close() } catch { /* 이미 닫힘 */ } })
+    try { c.executionCtx.waitUntil(work) } catch { /* Workers 밖에서는 필요 없다 */ }
+    return new Response(rs, { headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store, no-transform' } })
   })
   app.post('/readings/:id/abandon', async c => {
     const { db } = c.get('deps'), owner = c.get('owner'), id = uuid(c)

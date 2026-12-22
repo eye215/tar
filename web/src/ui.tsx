@@ -47,7 +47,7 @@ export function Wait({ open, mood, text, onStop, onHide }: { open: boolean; mood
   return (
     <dialog ref={ref} onCancel={e => { e.preventDefault(); onHide() }} aria-label="기다리는 중" className="w-[min(88vw,360px)] rounded-panel bg-paper p-0">
       {open && <div className="flex flex-col items-center gap-2 p-6 text-center"><Cat mood={mood} size={112} /><p role="status" className="font-title text-[18px]">{text}</p>
-        <p className="text-[14px] text-soft tabular-nums">{sec}초째 · 보통 1분 안에 끝나요</p><p className="text-[14px] text-soft">다른 화면에 다녀와도 이어서 받아요.</p>
+        <p className="text-[14px] text-soft tabular-nums">{sec}초째 · 길어도 1~2분 안에 끝나요</p><p className="text-[14px] text-soft">다른 화면에 다녀와도 이어서 받아요.</p>
         <div className="mt-2 flex gap-2"><button className="btn-line" onClick={onStop}>중단</button><button className="btn-soft" onClick={onHide}>창 닫고 기다리기</button></div></div>}
     </dialog>
   )

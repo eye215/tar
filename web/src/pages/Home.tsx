@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Send } from 'lucide-react'
 import { Link, useNavigate } from 'react-router'
+import { Choices } from '../ui.tsx'
 import { api, day, get, kept, messageOf, newKey, qc } from '../api.ts'
 import { Cat } from '../Cat.tsx'
 
@@ -32,11 +33,12 @@ export function Waiting() {
 export function ConvRow({ c }: { c: ConvItem }) {
   return <Link to={`/chat/${c.id}`} className="block rounded-card px-3 py-3 hover:bg-lav/40"><span className="flex items-baseline gap-2"><b className="min-w-0 flex-1 truncate font-title text-[17px] font-normal">{c.title}</b><span className="shrink-0 text-[13px] text-soft">{day(c.updated_at)}</span></span><span className="block truncate text-[14px] text-soft">{c.status ? `${STATUS[c.status]}${c.summary ? ' · ' : ''}` : ''}{c.summary}</span></Link>
 }
+export const DEPTHS = { normal: '일반 분석', deep: '심층 분석' } as const
 const EXAMPLES = ['오늘 하루는 어떤 마음으로 보낼까?', '이직할지 남을지 고민이에요', '친구와 멀어진 것 같아요']
 export function Home() {
-  const nav = useNavigate(), [q, setQ] = useState(() => sessionStorage.getItem('draft:new') ?? '')
+  const nav = useNavigate(), [q, setQ] = useState(() => sessionStorage.getItem('draft:new') ?? ''), [depth, setDepth] = useState<'normal' | 'deep'>(() => localStorage.getItem('depth') === 'deep' ? 'deep' : 'normal')
   const recent = useQuery<ConvItem[]>({ queryKey: ['conversations'], queryFn: get('/conversations?limit=4') })
-  const go = (question: string) => { if (!question.trim()) return; sessionStorage.removeItem('draft:new'); nav('/chat/new', { state: { question: question.trim(), key: newKey() } }) }
+  const go = (question: string) => { if (!question.trim()) return; sessionStorage.removeItem('draft:new'); localStorage.setItem('depth', depth); nav('/chat/new', { state: { question: question.trim(), key: newKey(), depth } }) }
   return (
     <>
       <div className="bg-lav pt-[env(safe-area-inset-top)]"><div className="awning" />
@@ -50,6 +52,7 @@ export function Home() {
           <label htmlFor="q" className="font-title text-[17px]">고민을 편하게 적어주세요</label>
           <textarea id="q" rows={3} maxLength={2000} className="field mt-2 resize-none" placeholder="상황과 알고 싶은 점을 함께 적으면 카드 자리를 더 잘 골라요" value={q}
             onChange={e => { setQ(e.target.value); sessionStorage.setItem('draft:new', e.target.value) }} onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) go(q) }} />
+          <div className="mt-3"><Choices label="분석 깊이" value={depth} options={DEPTHS} onChange={setDepth} /><p className="mt-1.5 text-[13px] text-soft">{depth === 'deep' ? '카드를 더 여러 장 펼치고 카드 사이의 관계까지 깊게 읽어요. 더 오래 걸려요.' : '꼭 필요한 카드만 펼쳐 핵심 위주로 빠르게 읽어요.'}</p></div>
           <button className="btn-main mt-3 w-full" disabled={!q.trim()}><Send size={18} aria-hidden />물어보기</button>
         </form>
         <div className="mt-3"><Waiting /></div>
