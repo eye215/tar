@@ -83,7 +83,7 @@ await check('Q22', '확정 전까지 카드 ID가 네트워크에 없다', async
 await check('Q29b', '공개·자동 해석·저장', async () => {
   await page.getByRole('button', { name: /^1번째 .* 공개하기/ }).click(); await page.getByText('남은 카드도 눌러서').waitFor(); await page.waitForTimeout(500); await shot('09-reveal')
   await btn('한꺼번에 공개').click(); await page.getByText('카드별로 보기').waitFor(); await page.waitForTimeout(500); await page.evaluate(() => scrollTo(0, 0)); await shot('10-reading')
-  eq(await page.locator('article [data-mini]').count(), 36); eq(await page.locator('article li').nth(2).locator('[data-mini].bg-up').count(), 1)   // 카드마다 배열 속 자리를 보여준다
+  eq(await page.locator('article [data-mini]').count(), 36); await page.getByText('카드별로 보기').scrollIntoViewIfNeeded(); await shot('10b-minimap'); eq(await page.locator('article li').nth(2).locator('[data-mini].bg-up').count(), 1)   // 카드마다 배열 속 자리를 보여준다
   await page.screenshot({ path: `${OUT}/11-reading-full.png`, fullPage: true })
 })
 await check('Q18', '후속 재해석은 같은 카드', async () => {

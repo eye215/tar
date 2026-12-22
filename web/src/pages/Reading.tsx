@@ -84,9 +84,11 @@ function SpreadEditor({ r, save, busy }: { r: Reading; save: (s: Spread) => void
 const CARD_W = 72, STEP = 54
 /** 배열 전체에서 지금 고르는 자리가 어디인지 보여주는 작은 지도 */
 function MiniSpread({ spread, now, solo }: { spread: Spread; now: number; solo?: boolean }) {
-  const cols = Math.max(...spread.positions.map(p => p.x)) + 1, rows = Math.max(...spread.positions.map(p => p.y)) + 1, h = rows > 4 ? 7 : rows > 2 ? 11 : 15
-  return <div aria-hidden className="grid shrink-0 gap-[3px]" style={{ gridTemplateColumns: `repeat(${cols}, ${h * .7}px)`, gridAutoRows: h }}>
-    {spread.positions.map((p, i) => <span key={p.id} data-mini={i} style={{ gridColumn: p.x + 1, gridRow: p.y + 1 }} className={`rounded-[2px] ${i === now ? 'bg-up outline-2 outline-offset-1 outline-up' : i < now && !solo ? 'bg-point' : 'border border-point'}`} />)}
+  const cols = Math.max(...spread.positions.map(p => p.x)) + 1, rows = Math.max(...spread.positions.map(p => p.y)) + 1
+  // 풀이에서는 배열 모양이 다 보이게 크게 그리고, 지금 읽는 자리에 네모 테두리를 두른다
+  const h = solo ? (rows > 4 ? 12 : rows > 2 ? 16 : 20) : rows > 4 ? 7 : rows > 2 ? 11 : 15, gap = solo ? 5 : 3
+  return <div aria-hidden className={`grid shrink-0 ${solo ? 'rounded-lg bg-cream p-2' : ''}`} style={{ gap, gridTemplateColumns: `repeat(${cols}, ${Math.round(h * .7)}px)`, gridAutoRows: h }}>
+    {spread.positions.map((p, i) => <span key={p.id} data-mini={i} style={{ gridColumn: p.x + 1, gridRow: p.y + 1 }} className={`rounded-[2px] ${solo ? (i === now ? 'bg-up outline-2 outline-offset-2 outline-ink' : 'bg-point/60') : i === now ? 'bg-up outline-2 outline-offset-1 outline-up' : i < now ? 'bg-point' : 'border border-point'}`} />)}
   </div>
 }
 /** 78장 중 화면에 보이는 구간. 누르거나 끌면 그 위치로 옮긴다. */
