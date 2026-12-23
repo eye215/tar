@@ -224,7 +224,17 @@ function Result({ r }: { r: Reading }) {
         if (e.t === 'reset' || Date.now() - shown > 120) { shown = Date.now(); setLive({ model, text }) }
       })
       if (alive.current) setParams({}, { replace: true }); put(await api<Reading>('GET', `/readings/${r.id}`))
-    } catch (e) { setErr({ message: messageOf(e), ai: e instanceof ApiError && e.code === 'ai_failed' }) } finally { kept.drop(keep); setLoading(false); setLive(null) }
+    } catch (e) {
+      // 연결만 끊긴 것이면 서버는 계속 쓰고 있다. 읽던 글은 그대로 두고 저장되기를 기다려 받아 온다
+      if (e instanceof ApiError && e.code === 'offline') for (let i = 0; i < 40 && alive.current && !me.signal.aborted; i++) {
+        await new Promise(f => setTimeout(f, 3000))
+        const n = await api<Reading>('GET', `/readings/${r.id}`).catch(() => null)
+        if (n?.interpretations.length) { put(n); return }
+        const st = await api<{ running: boolean }>('GET', `/readings/${r.id}/interpret/state`).catch(() => null)
+        if (st && !st.running && i > 0) break
+      }
+      if (alive.current) setErr({ message: messageOf(e), ai: e instanceof ApiError && e.code === 'ai_failed' })
+    } finally { if (alive.current) kept.drop(keep); setLoading(false); setLive(null) }   // 화면을 떠난 것이면 표시를 남겨, 돌아왔을 때 새로 시작하지 않고 이어 받는다
   }, [r.id, setParams, keep])
   // 카드를 다 뒤집으면 처음에 고른 깊이로 바로 풀이를 시작한다. 방금 나갔다 온 것이면 쓰던 풀이가 저장되기를 먼저 기다린다
   const begun = useRef(false)
