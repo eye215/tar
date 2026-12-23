@@ -5,7 +5,7 @@ import { BookHeart, House, Layers, MessageCircle, Settings as Gear } from 'lucid
 import { MotionConfig } from 'motion/react'
 import { BrowserRouter, NavLink, Route, Routes, useLocation } from 'react-router'
 import './app.css'
-import { ApiError, get, qc } from './api.ts'
+import { flying, kept, ApiError, get, qc } from './api.ts'
 import { Failed, Loading, State, ToastProvider, useOnline } from './ui.tsx'
 import { Home, Login } from './pages/Home.tsx'
 import { Chat, ChatList } from './pages/Chat.tsx'
@@ -21,12 +21,12 @@ const TABS = [['/', '홈', House], ['/chat', '상담', MessageCircle], ['/journa
 // 새 버전이 올라왔으면 화면을 옮기거나 앱으로 돌아올 때 알아서 새로 연다. 답을 기다리는 중에는 건드리지 않는다
 let checked = Date.now()
 async function refresh() {
-  if (!import.meta.env.PROD || Date.now() - checked < 60_000 || document.querySelector('dialog[open]')) return
+  if (!import.meta.env.PROD || Date.now() - checked < 60_000 || flying.n || document.querySelector('dialog[open]') || /^\/(ai|physical)/.test(location.pathname) || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '')) return
   checked = Date.now()
   const mine = document.querySelector<HTMLScriptElement>('script[src*="/assets/index-"]')?.src.split('/').pop()
   const html = await fetch('/', { cache: 'no-store' }).then(r => r.ok ? r.text() : '').catch(() => '')
   const now = /assets\/(index-[^"]+\.js)/.exec(html)?.[1]
-  if (mine && now && mine !== now && !Object.keys(sessionStorage).some(k => /^(pending|interp):/.test(k))) location.reload()
+  if (mine && now && mine !== now && !Object.keys(sessionStorage).some(k => /^pending:/.test(k) || /^interp:/.test(k) && Date.now() - (kept.get<{ at: number }>(k)?.at ?? 0) < 150_000)) location.reload()
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void refresh() })
 function App() {

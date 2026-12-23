@@ -48,7 +48,7 @@ const BROKEN = /^(empty|bad_json|bad_schema|bad_response|timeout|cut_off|cf_erro
 
 /** 한 모델에게 한 번 묻는다. 응답 원문이나 키는 오류에 담지 않는다. */
 async function generate(env: AiEnv, m: Model, system: string, user: string, signal: AbortSignal, onText?: (t: string) => void): Promise<{ text: string; tokens: number | null; model: string }> {
-  const clean = (t: string) => { t = t.replace(/^[\s\S]*<\/think>/, ''); return t.includes('<think>') ? '' : t }   // 생각 중인 글은 답이 아니다
+  const clean = (t: string) => { const i = t.lastIndexOf('</think>'); if (i >= 0) t = t.slice(i + 8); return t.includes('<think>') ? '' : t }   // 생각 중인 글은 답이 아니다
   if (m.provider === 'cloudflare') {
     const stop = new Promise<never>((_, no) => signal.addEventListener('abort', () => no(signal.reason), { once: true }))
     let b: any
@@ -231,7 +231,7 @@ function mendPlan(j: any, canReuse: boolean) {
 function mendReading(j: any, input: InterpretInput) {
   const got: any[] = Array.isArray(j.cards) ? j.cards : []
   const cards = input.cards.map((c, i) => {
-    const x = got.find(g => g?.positionId === c.positionId) ?? (got.length === input.cards.length ? got[i] : null); if (!x) return null
+    const x = got.find(g => g?.positionId === c.positionId) ?? (got.length === input.cards.length && got[i]?.cardId === c.cardId ? got[i] : null); if (!x) return null   // 자리도 카드도 적지 않은 답은 순서만 믿고 붙이지 않는다
     const card = cardOf(c.cardId)
     return { cardId: x.cardId ?? c.cardId, positionId: c.positionId, orientation: x.orientation ?? c.orientation, contextual: cut(x.contextual, 3000), traditional: cut(x.traditional || `${card.name_ko}: ${card[c.orientation].join(', ')}`, 3000), shadow: cut(x.shadow || '이 카드의 힘이 지나치거나 모자랄 때를 함께 살펴보세요.', 3000) }
   })

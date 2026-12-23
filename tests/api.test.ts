@@ -395,6 +395,17 @@ describe('외부 AI', () => {
       expect((await v.ok('GET', `/readings/${r.id}`)).interpretations[0]).toMatchObject({ source: 'ai', provider: 'cloudflare' })
     }
   })
+  it('중단하거나 새 풀이를 시작하면 앞서 쓰던 풀이는 저장하지 않는다', async () => {
+    let release!: () => void; const gate = new Promise<void>(f => { release = f })
+    const { v } = await setup({ gemini: 'G' }, async a => { if (!a.plan) await gate; return good(a) })
+    const r = await v.draw('오늘 하루 어떨까?')
+    const slow = v.raw('POST', `/readings/${r.id}/interpret`, { stream: true })
+    await new Promise(f => setTimeout(f, 150)); await v.ok('POST', `/readings/${r.id}/interpret/stop`)
+    expect((await v.ok('GET', `/readings/${r.id}`)).status).toBe('revealed')
+    await v.ok('POST', `/readings/${r.id}/interpret`, { local: true }); release()
+    const ev: any[] = (await slow).text.trim().split('\n').map(l => JSON.parse(l)); expect(ev.at(-1)).toMatchObject({ t: 'error', code: 'superseded' })
+    const after = await v.ok('GET', `/readings/${r.id}`); expect(after.interpretations.map((i: any) => i.source)).toEqual(['local']); expect(after.status).toBe('completed')
+  })
   it('품질 시험: 같은 질문과 카드로 해석을 받아 다른 계열 AI가 100점 만점으로 채점한다', async () => {
     const { v, asks } = await setup({ gemini: 'G', openrouter: 'O' })
     const q = await v.ok('POST', '/ai/quality', { key: 'gemini:gemini-3.6-flash' })

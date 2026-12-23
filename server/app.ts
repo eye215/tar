@@ -7,7 +7,7 @@ import { isCard } from '../shared/cards.ts'
 import { commitDeck } from '../shared/commitment.ts'
 import { zDetail, zInterpretation, zOrientation, zOutcomeStatus, zQuestion, zSettings, zSpread, zStyle, type Conversation, type Reading, type SealedDeck, type Settings } from '../shared/schema.ts'
 import { aiAdmin, chatWithAi, gate, interpretWithAi, pickable, planWithAi, qualityTest, savePrefs, taskOf, testModel, zPrefs, type AiEnv } from './ai.ts'
-import { family, lineage, syncCatalog } from './catalog.ts'
+import { family, lineage, syncCatalog, getState, setState } from './catalog.ts'
 import { readSession, signSession, type Authenticate } from './auth.ts'
 import { exportBackup, restoreBackup } from './backup.ts'
 import { J, type Db, type Q } from './db.ts'
@@ -69,7 +69,10 @@ async function historyFor(q: Q, owner: string, s: Settings, conv: string | null,
 
 async function interpret(c: C, id: string, o: { style?: Settings['style']; detail?: Settings['detail']; focus?: string | null; other?: boolean; model?: string | null; local?: boolean }, onText?: (text: string, model: string) => void) {
   // 글자를 흘려보내는 요청은 화면을 떠나도 끝까지 써서 저장한다
-  const { db, ai } = c.get('deps'), owner = c.get('owner'), signal = onText ? new AbortController().signal : c.req.raw.signal
+  const { db, ai } = c.get('deps'), owner = c.get('owner'), halt = new AbortController(), signal = onText ? halt.signal : c.req.raw.signal
+  // 한 리딩에는 가장 나중에 시작한 풀이만 남긴다. 중단했거나 새 요청이 들어오면 앞선 풀이는 AI 부르기를 멈추고 저장하지 않는다
+  const run = crypto.randomUUID(), runKey = `run:${id}`
+  const mine = async () => { const s = await getState<{ run: string }>(db, owner, runKey); return !s || s.run === run }
   const s = await getSettings(db, owner)
   const r = await db.tx(async q => {
     const row = await lockReading(q, owner, id)
@@ -77,6 +80,8 @@ async function interpret(c: C, id: string, o: { style?: Settings['style']; detai
     if (row.status === 'revealed') await q.query(`update readings set status = 'interpreting' where id = $1`, [id])
     return loadReading(q, owner, id)
   })
+  await setState(db, owner, runKey, { run })
+  const watch = onText ? setInterval(() => { void mine().then(ok => { if (!ok) halt.abort() }, () => {}) }, 4000) : null
   try {
     const input: InterpretInput = { question: r.question, focus: o.focus ?? null, spread: r.spread, cards: confirmed(r), style: o.style ?? s.style, detail: o.detail ?? s.detail }
     const ais = r.interpretations.filter(i => i.source === 'ai')
@@ -86,6 +91,7 @@ async function interpret(c: C, id: string, o: { style?: Settings['style']; detai
     if (signal.aborted) throw new ApiError(499, 'aborted', '요청을 중단했어요', true)
     // AI가 답하지 못하면 기본 해석으로 몰래 바꾸지 않는다. 다시 시도할지, 다른 모델을 쓸지, 기본 해석을 볼지는 주인이 고른다
     if (res && !res.value) throw new ApiError(503, 'ai_failed', res.reason, true)
+    if (!(await mine())) throw new ApiError(409, 'superseded', '다른 풀이 요청으로 바뀌었어요', false)
     const result = zInterpretation.parse(res?.value ?? interpretLocal(input))
     const notice = res || o.local || g.ok || g.reason === 'local' ? null : g.reason
     // 새 칸이 아직 만들어지지 않은 짧은 순간에도 해석은 저장되게 한다
@@ -101,9 +107,10 @@ async function interpret(c: C, id: string, o: { style?: Settings['style']; detai
       return { interpretationId: row!.id as string, result, source: res?.value ? 'ai' : 'local', notice }
     })
   } catch (e) {
-    await db.query(`update readings set status = case when status = 'interpreting' then 'revealed' else status end, error_code = $2 where id = $1 and owner_id = $3`, [id, e instanceof ApiError ? e.code : 'interpret_failed', owner])
+    // 뒤이어 시작한 풀이가 있으면 그쪽이 상태를 정한다
+    if (await mine().catch(() => true)) await db.query(`update readings set status = case when status = 'interpreting' then 'revealed' else status end, error_code = $2 where id = $1 and owner_id = $3`, [id, e instanceof ApiError ? e.code : 'interpret_failed', owner])
     throw e
-  }
+  } finally { if (watch) clearInterval(watch) }
 }
 
 async function planTurn(c: C, a: { question: string; conversationId?: string | null; topicId?: string | null; local?: boolean; depth?: 'normal' | 'deep' }) {
@@ -412,6 +419,12 @@ export function createApp(makeDeps: (c: Context) => Deps | Promise<Deps>) {
       .finally(() => { try { ctl.close() } catch { /* 이미 닫힘 */ } })
     try { c.executionCtx.waitUntil(work) } catch { /* Workers 밖에서는 필요 없다 */ }
     return new Response(rs, { headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store, no-transform' } })
+  })
+  app.post('/readings/:id/interpret/stop', async c => {
+    const { db } = c.get('deps'), owner = c.get('owner'), id = uuid(c)
+    await setState(db, owner, `run:${id}`, { run: 'stopped' })
+    await db.query(`update readings set status = 'revealed' where id = $1 and owner_id = $2 and status = 'interpreting'`, [id, owner])
+    return c.json({ ok: true })
   })
   app.post('/readings/:id/abandon', async c => {
     const { db } = c.get('deps'), owner = c.get('owner'), id = uuid(c)

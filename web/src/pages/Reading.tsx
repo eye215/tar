@@ -227,20 +227,22 @@ function Result({ r }: { r: Reading }) {
   // 카드를 다 뒤집으면 처음에 고른 깊이로 바로 풀이를 시작한다. 방금 나갔다 온 것이면 쓰던 풀이가 저장되기를 먼저 기다린다
   const begun = useRef(false)
   useEffect(() => {
+    if (r.interpretations.length && !loading) kept.drop(keep)
     if (!all || r.interpretations.length || begun.current) return
     begun.current = true
     const detail = localStorage.getItem(`depth:${r.conversation_id}`) === 'deep' ? 'deep' : 'normal', k = kept.get<{ at: number }>(keep)
-    if (!k?.at || Date.now() - k.at > 60_000) { void interpret({ detail }); return }
+    if (!k?.at || Date.now() - k.at > 120_000) { void interpret({ detail }); return }   // 서버는 길어야 100초쯤 쓴다. 그동안은 새로 시작하지 않는다
     setLoading(true)
     void (async () => {
-      while (alive.current && Date.now() - k.at < 60_000) {
+      while (alive.current && Date.now() - k.at < 120_000) {
         await new Promise(f => setTimeout(f, 3000))
         const n = await api<Reading>('GET', `/readings/${r.id}`).catch(() => null)
         if (n?.interpretations.length) { kept.drop(keep); setLoading(false); put(n); return }
       }
       if (alive.current) void interpret({ detail })
     })()
-  }, [all, r.interpretations.length, r.conversation_id, r.id, keep, interpret])
+  }, [all, r.interpretations.length, r.conversation_id, r.id, keep, interpret, loading])
+  const stop = () => { ac.current?.abort(); void api('POST', `/readings/${r.id}/interpret/stop`).catch(() => {}) }   // 서버에서 쓰던 풀이도 멈추고 저장하지 않게 한다
   // 쓰는 중인 글에서 읽을 수 있는 데까지만 보여준다
   const draft = useMemo(() => {
     const p = live && partial(live.text); if (!p || typeof p !== 'object') return null
@@ -267,8 +269,8 @@ function Result({ r }: { r: Reading }) {
         </motion.div></div><span className="mt-1.5 block text-[13px] leading-snug text-soft">{p.label}</span>{c?.cardId && <span className="block font-title leading-snug">{cardOf(c.cardId).name_ko}{c.orientation === 'reversed' && <span className="block font-sans text-[12px]">역방향</span>}</span>}</div>
       }}</SpreadLayout></div>
       {!all && <div className="mt-6 text-center"><p>{started ? '남은 카드도 눌러서 뒤집어 주세요.' : '선택이 확정됐어요. 한 장씩 눌러 뒤집어 보세요.'}</p><button className="btn-main mt-3" disabled={busy} onClick={() => void reveal(r.spread.positions.map(p => p.id))}>한꺼번에 공개</button></div>}
-      <Wait open={loading && !hide && !x} mood="read" text={live?.model ? `${live.model}에게 물어보고 있어요…` : '수정구슬을 들여다보고 있어요…'} onStop={() => ac.current?.abort()} onHide={() => setHide(true)} />
-      {loading && (hide || x) && <div role="status" className="mt-6 flex flex-wrap items-center justify-center gap-3 text-center">{!x && <Cat mood="read" size={72} />}<p className="text-soft">{x ? `${live?.model ?? 'AI'}가 쓰고 있어요…` : '수정구슬을 들여다보고 있어요…'}</p><button className="btn-line !min-h-9 !py-1" onClick={() => ac.current?.abort()}><Square size={14} fill="currentColor" aria-hidden />중단</button></div>}
+      <Wait open={loading && !hide && !x} mood="read" text={live?.model ? `${live.model}에게 물어보고 있어요…` : '수정구슬을 들여다보고 있어요…'} onStop={stop} onHide={() => setHide(true)} />
+      {loading && (hide || x) && <div role="status" className="mt-6 flex flex-wrap items-center justify-center gap-3 text-center">{!x && <Cat mood="read" size={72} />}<p className="text-soft">{x ? `${live?.model ?? 'AI'}가 쓰고 있어요…` : '수정구슬을 들여다보고 있어요…'}</p><button className="btn-line !min-h-9 !py-1" onClick={stop}><Square size={14} fill="currentColor" aria-hidden />중단</button></div>}
       {err && !loading && <div role="alert" className="mt-6 flex flex-col items-center gap-2 text-center"><Cat mood="error" /><p>{err.message}</p><p className="text-soft">카드는 그대로 있어요.{err.ai && ' 어떻게 할지 골라 주세요.'}</p>
         <div className="flex flex-wrap justify-center gap-2"><button className="btn-main" onClick={() => void interpret(last.current, newKey())}><RotateCcw size={17} aria-hidden />다시 시도</button>
           {err.ai && <><button className="btn-soft" onClick={() => setPick(true)}>다른 AI 고르기</button><button className="btn-line" onClick={() => void interpret({ ...last.current, other: undefined, model: undefined, local: true }, newKey())}>기본 해석 보기</button></>}

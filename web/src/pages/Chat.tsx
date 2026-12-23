@@ -38,7 +38,7 @@ export function Chat() {
     const ac = new AbortController(); abort.current = ac
     setPending(p); setError(null); setAiDown(false); setBusy('plan'); setHide(false); kept.set(keep, p)
     try {
-      const r = await patient('/plan', { question: p.question, conversationId: id ?? null, topicId: p.topicId ?? null, depth: p.depth ?? 'normal', ...(p.local ? { local: true } : {}) }, { key: p.key, signal: ac.signal })
+      const r = await patient('/plan', { question: p.question, conversationId: id ?? null, topicId: p.topicId ?? null, depth: p.depth ?? 'normal', ...(p.local ? { local: true } : {}) }, { key: p.key, signal: ac.signal, max: 150 })
       localStorage.setItem(`depth:${r.conversationId ?? id}`, p.depth ?? 'normal')   // 이 상담의 풀이 깊이. 카드를 뒤집으면 이 깊이로 바로 풀이한다
       kept.drop(keep); void qc.invalidateQueries({ queryKey: ['conversations'] }); void qc.invalidateQueries({ queryKey: ['topics'] })
       if (!alive.current) { if (id) void qc.invalidateQueries({ queryKey: ['conversation', id] }); return }   // 다른 화면에 가 있으면 끌고 오지 않는다

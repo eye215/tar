@@ -8,7 +8,13 @@ export const qc = new QueryClient({ defaultOptions: { queries: { retry: (n, e) =
 export const newKey = () => crypto.randomUUID()
 
 type Opts = { key?: string; signal?: AbortSignal; wait?: number }
+/** 지금 오가는 요청 수. 요청 중에는 새 버전으로 바꾸지 않는다 */
+export const flying = { n: 0 }
 export async function api<T = any>(method: string, path: string, body?: unknown, o: Opts = {}): Promise<T> {
+  flying.n++
+  try { return await send<T>(method, path, body, o) } finally { flying.n-- }
+}
+async function send<T>(method: string, path: string, body: unknown, o: Opts): Promise<T> {
   for (let i = 0; ; i++) {
     let res: Response
     try {
@@ -31,22 +37,28 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
 /** 오래 걸리는 요청. 화면을 떠났다 와서 연결이 끊겨도 같은 키로 이어서 받는다. */
 export async function patient<T = any>(path: string, body: unknown, o: { key: string; signal?: AbortSignal; max?: number }): Promise<T> {
   // 아무리 늦어도 정해 둔 시간 안에는 끝낸다. 끝없이 기다리게 두지 않는다
-  const max = o.max ?? 75, limit = AbortSignal.timeout(max * 1000), signal = o.signal ? AbortSignal.any([o.signal, limit]) : limit
+  const max = o.max ?? 75, timer = new AbortController(), limit = timer.signal, signal = limit, clock = setTimeout(() => timer.abort(), max * 1000)   // 옛 아이폰에는 AbortSignal.any와 timeout이 없다
+  o.signal?.addEventListener('abort', () => timer.abort(), { once: true })
+  const mineAborted = () => !!o.signal?.aborted
   const late = () => new ApiError(0, 'timeout', `${max}초를 기다렸지만 답이 오지 않았어요. 다시 보내 주세요`, true)
-  for (let n = 0; ; n++) {
+  try { for (let n = 0; ; n++) {
     try { return await api<T>('POST', path, body, { key: o.key, signal, wait: max }) }
     catch (e) {
-      if (limit.aborted && !o.signal?.aborted) throw late()
+      if (limit.aborted && !mineAborted()) throw late()
       if (e instanceof ApiError && e.code === 'in_progress') throw late()
       if (!(e instanceof ApiError) || e.code !== 'offline' || n >= 2) throw e
       if (document.visibilityState !== 'visible') await new Promise<void>(r => document.addEventListener('visibilitychange', function f() { if (document.visibilityState === 'visible') { document.removeEventListener('visibilitychange', f); r() } }))
       await new Promise(r => setTimeout(r, 1500))
     }
-  }
+  } } finally { clearTimeout(clock) }
 }
 type Piece = { t: 'reset'; model: string } | { t: 'd'; s: string }
 /** 답이 쓰이는 대로 한 조각씩 받는다. 끝까지 받으면 돌아오고, 실패하면 이유를 던진다. */
 export async function stream(path: string, body: unknown, signal: AbortSignal, on: (e: Piece) => void): Promise<void> {
+  flying.n++
+  try { await read(path, body, signal, on) } finally { flying.n-- }
+}
+async function read(path: string, body: unknown, signal: AbortSignal, on: (e: Piece) => void): Promise<void> {
   const lost = () => new ApiError(0, signal.aborted ? 'aborted' : 'offline', signal.aborted ? '요청을 중단했어요' : '연결이 끊겼어요. 잠시 뒤에 다시 열어 보면 해석이 와 있을 수 있어요', true)
   let res: Response
   try { res = await fetch('/api' + path, { method: 'POST', signal, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) } catch { throw lost() }
