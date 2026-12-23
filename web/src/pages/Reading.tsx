@@ -124,7 +124,8 @@ function Deck({ r }: { r: Reading }) {
   version.current = Math.max(version.current, r.version)
 
   // 화면은 바로 바꾸고, 저장은 한 번에 하나씩 최신 상태만 보낸다.
-  const flush = useCallback(async () => {
+  const saving = useRef<Promise<void>>(Promise.resolve())
+  const flush = useCallback(() => saving.current = saving.current.then(async () => {
     if (flying.current) return
     flying.current = true
     while (want.current) {
@@ -142,7 +143,7 @@ function Deck({ r }: { r: Reading }) {
       }
     }
     flying.current = false
-  }, [r.id, toast])
+  }), [r.id, toast])
   const change = useCallback((s: number[]) => { setSlots(s); setActive(null); sessionStorage.setItem(`sel:${r.id}`, JSON.stringify(s)); want.current = s; void flush() }, [flush, r.id])
   useEffect(() => { if (sessionStorage.getItem(`sel:${r.id}`)) { want.current = slots; void flush() } const on = () => void flush(); addEventListener('online', on); return () => removeEventListener('online', on) }, []) // eslint-disable-line
 
@@ -155,7 +156,8 @@ function Deck({ r }: { r: Reading }) {
   const tap = (n: number) => { if (slots.includes(n)) change(slots.filter(s => s !== n)); else if (slots.length < need) change([...slots, n]); else toast(`${need}장을 모두 골랐어요. 바꾸려면 고른 카드를 먼저 빼주세요`) }
   const move = (n: number) => { const t = Math.min(78, Math.max(1, n)); setFocus(t); deck.current!.querySelector<HTMLElement>(`[data-slot="${t}"]`)?.focus() }
   const swap = (d: number) => { const i = active!, j = i + d, s = [...slots]; [s[i], s[j]] = [s[j]!, s[i]!]; change(s); setActive(j) }
-  const settled = !failed && saved.join() === slots.join()
+  // 고른 카드는 뒤에서 저장한다. 버튼은 바로 켜 두고, 누르면 저장이 끝나기를 기다렸다가 진행한다
+  const synced = async () => { await flush(); if (want.current) throw new Error('고른 카드를 아직 저장하지 못했어요. 잠시 뒤에 다시 눌러 주세요') }
   const jump = (left: number) => deck.current!.scrollTo({ left, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   const next = r.spread.positions[slots.length]
 
@@ -195,8 +197,8 @@ function Deck({ r }: { r: Reading }) {
       </div>
       <div className="mx-auto max-w-2xl px-4 pt-4">
         <div className="flex gap-2">
-          <button className="btn-soft flex-1 !px-3" disabled={busy || !settled || slots.length >= need} onClick={() => run(async () => { const n = await api<Reading>('POST', `/readings/${r.id}/auto-select`, { version: version.current }); version.current = n.version; setSlots(n.cards.map(c => c.slot!)); return n })}><Sparkles size={18} aria-hidden />{slots.length ? '나머지 자동' : '자동으로 고르기'}</button>
-          <button className="btn-main flex-1 !px-3" disabled={busy || !settled || slots.length !== need} onClick={() => run(() => api('POST', `/readings/${r.id}/lock`, { version: version.current }))}>이대로 확정</button>
+          <button className="btn-soft flex-1 !px-3" disabled={busy || !!failed || slots.length >= need} onClick={() => run(async () => { await synced(); const n = await api<Reading>('POST', `/readings/${r.id}/auto-select`, { version: version.current }); version.current = n.version; setSlots(n.cards.map(c => c.slot!)); return n })}><Sparkles size={18} aria-hidden />{slots.length ? '나머지 자동' : '자동으로 고르기'}</button>
+          <button className="btn-main flex-1 !px-3" disabled={busy || !!failed || slots.length !== need} onClick={() => run(async () => { await synced(); return api('POST', `/readings/${r.id}/lock`, { version: version.current }) })}>이대로 확정</button>
         </div>
         <div className="mt-3 flex items-center justify-between gap-3"><p className="min-w-0 text-[13px] text-soft">덱 확인 번호 <code className="break-all">{r.deck!.commitment.slice(0, 16)}…</code><br />카드를 고르기 전에 저장됐어요. 나중에 덱을 펼쳐 바뀌지 않았는지 확인할 수 있어요.</p><button className="min-h-11 shrink-0 text-[14px] underline" onClick={() => setQuit(true)}>그만두기</button></div>
       </div>

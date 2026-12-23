@@ -402,9 +402,10 @@ export function createApp(makeDeps: (c: Context) => Deps | Promise<Deps>) {
       const r = await lockReading(q, owner, id)
       if (r.source !== 'digital' || !['locked', 'revealed', 'completed', 'sealed', 'interpreting'].includes(r.status)) throw badState('선택을 확정한 뒤에 공개할 수 있어요')
       if (b.positionIds.some(p => !r.spread.positions.some((x: any) => x.id === p))) throw new ApiError(400, 'validation', '없는 자리예요')
-      await q.query(`update reading_cards set revealed_at = now() where reading_id = $1 and revealed_at is null and position_id = any(string_to_array($2, ','))`, [id, b.positionIds.join(',')])
-      const [left] = await q.query('select count(*)::int as n from reading_cards where reading_id = $1 and revealed_at is null', [id])
-      if (!left!.n && r.status === 'locked') await q.query(`update readings set status = 'revealed', version = version + 1 where id = $1`, [id])
+      // 뒤집기와 '모두 공개됨' 표시를 한 번에 보낸다. 남은 장수는 이번에 뒤집는 자리를 빼고 센다
+      await q.query(`with up as (update reading_cards set revealed_at = now() where reading_id = $1 and revealed_at is null and position_id = any(string_to_array($2, ',')) returning 1)
+        update readings set status = 'revealed', version = version + 1 where id = $1 and status = 'locked' and (select count(*) from up) >= 0
+          and not exists (select 1 from reading_cards where reading_id = $1 and revealed_at is null and not (position_id = any(string_to_array($2, ','))))`, [id, b.positionIds.join(',')])
     })
     return c.json(await loadReading(db, owner, id))
   })

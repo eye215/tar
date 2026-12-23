@@ -15,18 +15,19 @@ export async function loadReadings(q: Q, owner: string, by: { conversation: stri
      where r.owner_id = $1 and ${cond} order by r.created_at, r.id`, [owner, arg])
   if (!rows.length) return []
   const ids = rows.map(r => r.id).join(',')
-  const cards = await q.query(
+  // 세 가지를 한꺼번에 물어 DB를 오가는 횟수를 줄인다
+  const [cards, interps, used] = await Promise.all([q.query(
     `select rc.reading_id, rc.position_id, rc.selection_order, rc.slot, rc.revealed_at is not null as revealed, s.card_id, s.orientation
        from reading_cards rc left join deck_slots s on s.deck_id = rc.deck_id and s.slot = rc.slot and rc.revealed_at is not null
       where rc.reading_id = any(string_to_array($1, ',')::uuid[])
      union all
      select reading_id, position_id, selection_order, null, true, card_id, orientation from physical_cards
       where reading_id = any(string_to_array($1, ',')::uuid[])
-     order by selection_order`, [ids])
-  const interps = await q.query(`select * from interpretations where reading_id = any(string_to_array($1, ',')::uuid[]) order by version`, [ids])
-  const used = await q.query(
+     order by selection_order`, [ids]),
+    q.query(`select * from interpretations where reading_id = any(string_to_array($1, ',')::uuid[]) order by version`, [ids]),
+    q.query(
     `select rc.deck_id, rc.slot, rc.reading_id from reading_cards rc
-     where rc.deck_id in (select deck_id from readings where id = any(string_to_array($1, ',')::uuid[]))`, [ids])
+     where rc.deck_id in (select deck_id from readings where id = any(string_to_array($1, ',')::uuid[]))`, [ids])])
   return rows.map(r => ({
     id: r.id, conversation_id: r.conversation_id, parent_id: r.parent_id, question: r.question, reason: r.reason, spread: r.spread,
     source: r.source, deck_name: r.deck_name, planned_by: r.planned_by, status: r.status, version: r.version, created_at: r.created_at,
