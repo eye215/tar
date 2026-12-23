@@ -395,16 +395,24 @@ describe('외부 AI', () => {
       expect((await v.ok('GET', `/readings/${r.id}`)).interpretations[0]).toMatchObject({ source: 'ai', provider: 'cloudflare' })
     }
   })
+  it('도중에 끊긴 요청의 키는 20초 뒤에 풀리고, 살아 있는 요청의 키는 막아 둔다', async () => {
+    const { v } = await setup({})
+    const put = (key: string, age: string) => db.query(`insert into idempotency_keys (owner_id, key, route, created_at) values ($1, $2, '/api/plan', now() - interval '${age}')`, [OWNER, key])
+    await put('dead-key-00001', '30 seconds'); await put('live-key-00001', '3 seconds')
+    expect((await v.raw('POST', '/plan', { question: '오늘 하루 어떨까?', local: true }, { 'idempotency-key': 'dead-key-00001' })).status).toBe(200)
+    expect((await v.raw('POST', '/plan', { question: '오늘 하루 어떨까?', local: true }, { 'idempotency-key': 'live-key-00001' })).json.code).toBe('in_progress')
+  })
   it('중단하거나 새 풀이를 시작하면 앞서 쓰던 풀이는 저장하지 않는다', async () => {
     let release!: () => void; const gate = new Promise<void>(f => { release = f })
     const { v } = await setup({ gemini: 'G' }, async a => { if (!a.plan) await gate; return good(a) })
     const r = await v.draw('오늘 하루 어떨까?')
     const slow = v.raw('POST', `/readings/${r.id}/interpret`, { stream: true })
-    await new Promise(f => setTimeout(f, 150)); await v.ok('POST', `/readings/${r.id}/interpret/stop`)
+    await new Promise(f => setTimeout(f, 150)); expect((await v.ok('GET', `/readings/${r.id}/interpret/state`)).running).toBe(true)
+    await v.ok('POST', `/readings/${r.id}/interpret/stop`); expect((await v.ok('GET', `/readings/${r.id}/interpret/state`)).running).toBe(false)
     expect((await v.ok('GET', `/readings/${r.id}`)).status).toBe('revealed')
     await v.ok('POST', `/readings/${r.id}/interpret`, { local: true }); release()
     const ev: any[] = (await slow).text.trim().split('\n').map(l => JSON.parse(l)); expect(ev.at(-1)).toMatchObject({ t: 'error', code: 'superseded' })
-    const after = await v.ok('GET', `/readings/${r.id}`); expect(after.interpretations.map((i: any) => i.source)).toEqual(['local']); expect(after.status).toBe('completed')
+    const after = await v.ok('GET', `/readings/${r.id}`); expect(after.interpretations.map((i: any) => i.source)).toEqual(['local']); expect(after.status).toBe('completed'); expect((await v.ok('GET', `/readings/${r.id}/interpret/state`)).running).toBe(false)
   })
   it('품질 시험: 같은 질문과 카드로 해석을 받아 다른 계열 AI가 100점 만점으로 채점한다', async () => {
     const { v, asks } = await setup({ gemini: 'G', openrouter: 'O' })

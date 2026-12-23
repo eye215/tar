@@ -238,6 +238,12 @@ function Result({ r }: { r: Reading }) {
         await new Promise(f => setTimeout(f, 3000))
         const n = await api<Reading>('GET', `/readings/${r.id}`).catch(() => null)
         if (n?.interpretations.length) { kept.drop(keep); setLoading(false); put(n); return }
+        const st = await api<{ running: boolean }>('GET', `/readings/${r.id}/interpret/state`).catch(() => null)
+        if (st && !st.running) {   // 서버가 쓰다 멈췄으면 기다리지 않고 바로 다시 시작한다. 그 사이에 막 저장됐을 수 있어 한 번 더 본다
+          const m = await api<Reading>('GET', `/readings/${r.id}`).catch(() => null)
+          if (m?.interpretations.length) { kept.drop(keep); setLoading(false); put(m); return }
+          break
+        }
       }
       if (alive.current) void interpret({ detail })
     })()

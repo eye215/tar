@@ -81,7 +81,9 @@ async function interpret(c: C, id: string, o: { style?: Settings['style']; detai
     return loadReading(q, owner, id)
   })
   await setState(db, owner, runKey, { run })
-  const watch = onText ? setInterval(() => { void mine().then(ok => { if (!ok) halt.abort() }, () => {}) }, 4000) : null
+  // 쓰는 동안 몇 초마다 살아 있다는 표시를 남긴다. 표시가 끊기면 화면은 기다리지 않고 바로 다시 시작할 수 있다
+  const beat = () => db.query(`update ai_state set updated_at = now() where owner_id = $1 and key = $2 and value->>'run' = $3`, [owner, runKey, run]).catch(() => {})
+  const watch = onText ? setInterval(() => { void beat(); void mine().then(ok => { if (!ok) halt.abort() }, () => {}) }, 4000) : null
   try {
     const input: InterpretInput = { question: r.question, focus: o.focus ?? null, spread: r.spread, cards: confirmed(r), style: o.style ?? s.style, detail: o.detail ?? s.detail }
     const ais = r.interpretations.filter(i => i.source === 'ai')
@@ -110,7 +112,7 @@ async function interpret(c: C, id: string, o: { style?: Settings['style']; detai
     // 뒤이어 시작한 풀이가 있으면 그쪽이 상태를 정한다
     if (await mine().catch(() => true)) await db.query(`update readings set status = case when status = 'interpreting' then 'revealed' else status end, error_code = $2 where id = $1 and owner_id = $3`, [id, e instanceof ApiError ? e.code : 'interpret_failed', owner])
     throw e
-  } finally { if (watch) clearInterval(watch) }
+  } finally { if (watch) clearInterval(watch); if (await mine().catch(() => false)) await setState(db, owner, runKey, { run: 'done' }).catch(() => {}) }
 }
 
 async function planTurn(c: C, a: { question: string; conversationId?: string | null; topicId?: string | null; local?: boolean; depth?: 'normal' | 'deep' }) {
@@ -252,7 +254,7 @@ export function createApp(makeDeps: (c: Context) => Deps | Promise<Deps>) {
     if (c.req.method !== 'POST' || !key) return next()
     if (!/^[\w-]{8,64}$/.test(key)) throw new ApiError(400, 'validation', '잘못된 요청 키예요')
     const { db } = c.get('deps'), owner = c.get('owner'), route = c.req.path
-    await db.query(`delete from idempotency_keys where owner_id = $1 and (created_at < now() - interval '1 day' or (status is null and created_at < now() - interval '2 minutes'))`, [owner])
+    await db.query(`delete from idempotency_keys where owner_id = $1 and (created_at < now() - interval '1 day' or (status is null and created_at < now() - interval '20 seconds'))`, [owner])
     const got = await db.query('insert into idempotency_keys (owner_id, key, route) values ($1,$2,$3) on conflict do nothing returning 1 as ok', [owner, key, route])
     if (!got.length) {
       const [old] = await db.query('select * from idempotency_keys where owner_id = $1 and key = $2', [owner, key])
@@ -260,7 +262,9 @@ export function createApp(makeDeps: (c: Context) => Deps | Promise<Deps>) {
       if (old?.status) return c.json(old.response, old.status)
       throw new ApiError(409, 'in_progress', '같은 요청을 처리하고 있어요', true)
     }
-    await next()
+    // 처리하는 동안 몇 초마다 표시를 새로 남긴다. 요청이 도중에 끊겨 표시가 멈추면 20초 뒤에는 같은 키로 다시 보낼 수 있다
+    const beat = setInterval(() => { void db.query('update idempotency_keys set created_at = now() where owner_id = $1 and key = $2 and status is null', [owner, key]).catch(() => {}) }, 5000)
+    try { await next() } finally { clearInterval(beat) }
     if (c.res.ok) await db.query('update idempotency_keys set status = $3, response = $4::text::jsonb where owner_id = $1 and key = $2', [owner, key, c.res.status, await c.res.clone().text()])
     else await db.query('delete from idempotency_keys where owner_id = $1 and key = $2', [owner, key])
   })
@@ -419,6 +423,12 @@ export function createApp(makeDeps: (c: Context) => Deps | Promise<Deps>) {
       .finally(() => { try { ctl.close() } catch { /* 이미 닫힘 */ } })
     try { c.executionCtx.waitUntil(work) } catch { /* Workers 밖에서는 필요 없다 */ }
     return new Response(rs, { headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store, no-transform' } })
+  })
+  /** 이 리딩의 풀이를 서버가 지금 쓰고 있는지. 나갔다 온 화면이 기다릴지 새로 시작할지 정할 때 쓴다 */
+  app.get('/readings/:id/interpret/state', async c => {
+    const { db } = c.get('deps'), owner = c.get('owner'), id = uuid(c)
+    const [row] = await db.query<{ run: string; fresh: boolean }>(`select value->>'run' as run, updated_at > now() - interval '12 seconds' as fresh from ai_state where owner_id = $1 and key = $2 and now() is not null`, [owner, `run:${id}`]).catch(() => [])
+    return c.json({ running: !!row && row.fresh && row.run !== 'done' && row.run !== 'stopped' })
   })
   app.post('/readings/:id/interpret/stop', async c => {
     const { db } = c.get('deps'), owner = c.get('owner'), id = uuid(c)
