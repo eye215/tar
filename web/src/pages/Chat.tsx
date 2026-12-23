@@ -42,7 +42,9 @@ export function Chat() {
       localStorage.setItem(`depth:${r.conversationId ?? id}`, p.depth ?? 'normal')   // 이 상담의 풀이 깊이. 카드를 뒤집으면 이 깊이로 바로 풀이한다
       kept.drop(keep); void qc.invalidateQueries({ queryKey: ['conversations'] }); void qc.invalidateQueries({ queryKey: ['topics'] })
       if (!alive.current) { if (id) void qc.invalidateQueries({ queryKey: ['conversation', id] }); return }   // 다른 화면에 가 있으면 끌고 오지 않는다
-      if (!id) { nav(`/chat/${r.conversationId}`, { replace: true }); return }
+      if (!id) nav(`/chat/${r.conversationId}`, { replace: true })
+      if (r.spread && r.readingId) { nav(`/reading/${r.readingId}`, { state: { auto: true } }); return }   // 배열이 정해지면 곧바로 섞어서 고르는 화면으로 간다
+      if (!id) return
       await qc.invalidateQueries({ queryKey: ['conversation', id] })
       setPending(null); setBusy(null)
       if (r.action === 'reinterpret') await reread(r.readingId, p.question, id)

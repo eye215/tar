@@ -2,11 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, ChevronFirst, ChevronLast, Copy, MessageCircle, RotateCcw, ShieldCheck, Shuffle, Sparkles, Square, X } from 'lucide-react'
 import { motion } from 'motion/react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { cardOf, ORIENTATION_KO, PRESETS } from '../../../shared/cards.ts'
 import { AI_PROVIDERS, AI_TASKS, DETAILS, STYLES } from '../../../shared/labels.ts'
 import type { Interpretation, Detail, Position, Reading, Spread, Style } from '../../../shared/schema.ts'
-import { ApiError, api, day, get, kept, messageOf, newKey, partial, qc, stream } from '../api.ts'
+import { ApiError, api, day, get, kept, messageOf, newKey, partial, patient, qc, stream } from '../api.ts'
 import { Cat } from '../Cat.tsx'
 import { CardBack, CardFace } from '../CardFace.tsx'
 import { SpreadLayout } from '../SpreadLayout.tsx'
@@ -51,6 +51,9 @@ function Plan({ r }: { r: Reading }) {
       put(d.reading)
     } catch (e) { setErr(messageOf(e)); setShuffling(false) }
   }
+  // 질문에서 바로 넘어왔으면 묻지 않고 섞는다
+  const auto = !!(useLocation().state as any)?.auto, once = useRef(false)
+  useEffect(() => { if (auto && !once.current) { once.current = true; void shuffle() } }, []) // eslint-disable-line
   if (shuffling) return <div role="status" className="page flex flex-col items-center gap-6 pt-16 text-center"><div className="relative h-32 w-20">{[-1, 1, -1, 1, -1].map((d, i) => <div key={i} className="riffle absolute inset-0" style={{ '--d': d, animationDelay: `${i * 70}ms` } as any}><CardBack /></div>)}</div><Cat mood="shuffle" size={110} /><h2>{r.deck ? '남은 카드를 펼치고 있어요' : '78장을 섞어 순서를 정하고 있어요'}</h2></div>
   return (
     <div className="page">
@@ -198,7 +201,7 @@ function Deck({ r }: { r: Reading }) {
       <div className="mx-auto max-w-2xl px-4 pt-4">
         <div className="flex gap-2">
           <button className="btn-soft flex-1 !px-3" disabled={busy || slots.length >= need} onClick={() => run(async () => { await synced(); const n = await api<Reading>('POST', `/readings/${r.id}/auto-select`, { version: version.current }); version.current = n.version; setSlots(n.cards.map(c => c.slot!)); return n })}><Sparkles size={18} aria-hidden />{slots.length ? '나머지 자동' : '자동으로 고르기'}</button>
-          <button className="btn-main flex-1 !px-3" disabled={busy || slots.length !== need} onClick={() => run(async () => { await synced(); return api('POST', `/readings/${r.id}/lock`, { version: version.current }) })}>이대로 확정</button>
+          <button className="btn-main flex-1 !px-3" disabled={busy || slots.length !== need} onClick={() => run(async () => { await synced(); await api('POST', `/readings/${r.id}/lock`, { version: version.current }); return api('POST', `/readings/${r.id}/reveal`, { positionIds: r.spread.positions.map(p => p.id) }) })}>이대로 확정</button>
         </div>
         <div className="mt-3 flex items-center justify-between gap-3"><p className="min-w-0 text-[13px] text-soft">덱 확인 번호 <code className="break-all">{r.deck!.commitment.slice(0, 16)}…</code><br />카드를 고르기 전에 저장됐어요. 나중에 덱을 펼쳐 바뀌지 않았는지 확인할 수 있어요.</p><button className="min-h-11 shrink-0 text-[14px] underline" onClick={() => setQuit(true)}>그만두기</button></div>
       </div>
@@ -219,7 +222,9 @@ function Result({ r }: { r: Reading }) {
     const me = ac.current = new AbortController(); last.current = body; setLoading(true); setErr(null); setHide(false); setLive(null); kept.set(keep, { at: Date.now() })
     let text = '', model = '', shown = 0
     try {
-      await stream(`/readings/${r.id}/interpret`, { ...body, stream: true }, me.signal, e => {
+      // 얼마 전에 글자를 받다가 끊긴 적이 있으면 한 번에 받는다
+      if (Date.now() - Number(localStorage.getItem('nostream') ?? 0) < 3600_000) await patient(`/readings/${r.id}/interpret`, body, { key: newKey(), signal: me.signal, max: 130 })
+      else await stream(`/readings/${r.id}/interpret`, { ...body, stream: true }, me.signal, e => {
         if (e.t === 'reset') { text = ''; model = e.model } else text += e.s
         if (e.t === 'reset' || Date.now() - shown > 120) { shown = Date.now(); setLive({ model, text }) }
       })
@@ -233,6 +238,10 @@ function Result({ r }: { r: Reading }) {
         const st = await api<{ running: boolean }>('GET', `/readings/${r.id}/interpret/state`).catch(() => null)
         if (st && !st.running && i > 0) break
       }
+      if (e instanceof ApiError && e.code === 'offline' && alive.current && !me.signal.aborted) try {   // 서버 쪽 작업도 끊겼으면 한 번에 받는 방식으로 다시 받는다
+        localStorage.setItem('nostream', String(Date.now())); setLive(null)
+        await patient(`/readings/${r.id}/interpret`, body, { key: newKey(), signal: me.signal, max: 130 }); put(await api<Reading>('GET', `/readings/${r.id}`)); return
+      } catch (x) { e = x }
       if (alive.current) setErr({ message: messageOf(e), ai: e instanceof ApiError && e.code === 'ai_failed' })
     } finally { if (alive.current) kept.drop(keep); setLoading(false); setLive(null) }   // 화면을 떠난 것이면 표시를 남겨, 돌아왔을 때 새로 시작하지 않고 이어 받는다
   }, [r.id, setParams, keep])

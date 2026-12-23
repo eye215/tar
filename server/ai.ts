@@ -1,7 +1,7 @@
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { createOpenRouter } from '@openrouter/ai-sdk-provider'
-import { generateText, streamText, Output } from 'ai'
+import { generateText, Output } from 'ai'
 import { z } from 'zod'
 import { cardOf } from '../shared/cards.ts'
 import { zInterpretation, zPlan, type Interpretation, type Plan } from '../shared/schema.ts'
@@ -49,6 +49,7 @@ const BROKEN = /^(empty|bad_json|bad_schema|bad_response|timeout|cut_off|cf_erro
 /** 한 모델에게 한 번 묻는다. 응답 원문이나 키는 오류에 담지 않는다. */
 async function generate(env: AiEnv, m: Model, system: string, user: string, signal: AbortSignal, onText?: (t: string) => void): Promise<{ text: string; tokens: number | null; model: string }> {
   const clean = (t: string) => { const i = t.lastIndexOf('</think>'); if (i >= 0) t = t.slice(i + 8); return t.includes('<think>') ? '' : t }   // 생각 중인 글은 답이 아니다
+  let told = 0   // 글자를 넘겨주는 일은 1초에 네 번까지만 한다. 무료 요금제는 요청마다 쓸 수 있는 계산 시간이 아주 짧다
   if (m.provider === 'cloudflare') {
     const stop = new Promise<never>((_, no) => signal.addEventListener('abort', () => no(signal.reason), { once: true }))
     let b: any
@@ -65,7 +66,7 @@ async function generate(env: AiEnv, m: Model, system: string, user: string, sign
             if (!line.startsWith('data:') || line.endsWith('[DONE]')) continue
             let j: any; try { j = JSON.parse(line.slice(5)) } catch { continue }
             const piece = j.choices?.[0]?.delta?.content ?? (j.type === 'response.output_text.delta' ? j.delta : j.response)
-            if (typeof piece === 'string' && piece) { acc += piece; onText!(clean(acc)) }
+            if (typeof piece === 'string' && piece) { acc += piece; if (Date.now() - told > 250) { told = Date.now(); onText!(clean(acc)) } }
             finish = j.choices?.[0]?.finish_reason ?? finish; usage = j.usage ?? j.response?.usage ?? usage
           }
         }
@@ -90,13 +91,8 @@ async function generate(env: AiEnv, m: Model, system: string, user: string, sign
     const solo = m.provider === 'gemini' && m.id.startsWith('gemma')   // Gemma는 시스템 지시를 따로 받지 않는다
     const args = { model: lm, ...(solo ? { prompt: `${system}\n\n${user}` } : { system, prompt: user }), maxRetries: 0, abortSignal: signal, temperature: 0.7, maxOutputTokens: OUT_TOKENS, ...(m.json ? { output: Output.json() } : {}) }
     let r: { text: string; finishReason: string; usage: any; providerMetadata: any; response: any }
-    if (onText) {   // 글자가 오는 대로 넘겨준다
-      let failed: unknown, acc = ''
-      const st = streamText({ ...args, onError: ({ error }) => { failed = error } })
-      try { for await (const d of st.textStream) { acc += d; onText(clean(acc)) }
-        r = { text: acc, finishReason: await st.finishReason, usage: await st.usage, providerMetadata: await st.providerMetadata, response: await st.response } }
-      catch (e) { throw failed ?? e }
-    } else r = await generateText(args) as any
+    // 이 회사들은 한 번에 받는다. 글자가 오는 대로 받으면 조각마다 드는 계산이 쌓여 무료 요금제의 한도(요청당 10ms)를 넘기고, 풀이가 도중에 끊긴다
+    r = await generateText(args) as any; onText?.(clean(r.text))
     if (Number((r.providerMetadata as any)?.openrouter?.usage?.cost) > 0) throw new AiFail('not_free')
     text = r.text; finish = r.finishReason; tokens = r.usage?.totalTokens || (r.usage as any)?.raw?.totalTokenCount || (r.providerMetadata as any)?.google?.usageMetadata?.totalTokenCount || null; actual = r.response?.modelId || m.id
   } catch (e: any) {
