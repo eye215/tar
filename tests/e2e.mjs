@@ -67,8 +67,10 @@ await check('Q07', '선택·취소·순서 변경', async () => {
 })
 const readingId = page.url().split('/').pop(), api = path => page.evaluate(async p => (await fetch('/api' + p)).json(), path)
 await check('Q26', '저장 실패·오프라인에서 선택 보존 후 재시도', async () => {
-  await ctx.setOffline(true); await slot(7).click({ position: { x: 20, y: 40 } }); await page.getByRole('alert').waitFor(); await page.getByText('4/6').waitFor(); await shot('07-offline')
-  await ctx.setOffline(false); await page.getByRole('alert').waitFor({ state: 'detached' })
+  eq((await api(`/readings/${readingId}`)).cards.length, 0)   // 고르는 동안에는 서버에 보내지 않는다
+  await ctx.setOffline(true); await slot(7).click({ position: { x: 20, y: 40 } }); await page.getByText('4/6').waitFor()
+  await btn('나머지 자동').click(); await btn('다시 저장').waitFor(); await page.getByText('4/6').waitFor(); await shot('07-offline')
+  await ctx.setOffline(false); await btn('다시 저장').click(); await btn('다시 저장').waitFor({ state: 'detached' })
   eq((await api(`/readings/${readingId}`)).cards.map(c => c.slot), [3, 2, 5, 7])
 })
 await check('Q09', '새로고침과 서버 재시작 뒤에도 같은 덱·선택·스크롤', async () => {
