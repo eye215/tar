@@ -103,12 +103,14 @@ function DeckBar({ deck, slots, used }: { deck: RefObject<HTMLDivElement | null>
     return () => { el.removeEventListener('scroll', draw); removeEventListener('resize', draw) }
   }, [deck])
   const go = (e: PointerEvent<HTMLDivElement>) => { const r = e.currentTarget.getBoundingClientRect(), el = deck.current!; el.scrollLeft = (e.clientX - r.left) / r.width * (STEP * 78 + 32) - el.clientWidth / 2 }
+  // 78장을 펼친 모양 그대로 작게 그리고, 지금 화면에 보이는 구간에 네모 테두리를 두른다. 누르거나 끌면 그 자리로 간다
   return <div className="min-w-0 flex-1 px-1">
     <p ref={text} className="text-center text-[14px] tabular-nums" />
-    <div aria-hidden data-deckbar className="flex h-6 touch-none items-center" onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); go(e) }} onPointerMove={e => { if (e.buttons) go(e) }}>
-      <div className="relative h-2.5 w-full rounded-full bg-paper"><span ref={win} className="absolute inset-y-0 rounded-full bg-point" />
-        {[...used].map(n => <span key={n} className="absolute top-1/2 size-1 -translate-y-1/2 rounded-full bg-soft/60" style={{ left: `${(n - .5) / 78 * 100}%` }} />)}
-        {slots.map(n => <span key={n} className="absolute top-1/2 size-2 -translate-1/2 rounded-full bg-up" style={{ left: `${(n - .5) / 78 * 100}%` }} />)}</div>
+    <div aria-hidden data-deckbar className="flex h-11 touch-none items-center" onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); go(e) }} onPointerMove={e => { if (e.buttons || e.pointerType === 'touch') go(e) }}>
+      <div className="relative flex h-7 w-full items-stretch gap-px">
+        {Array.from({ length: 78 }, (_, k) => <span key={k} className={`min-w-0 flex-1 rounded-[1px] ${slots.includes(k + 1) ? 'bg-up' : used.has(k + 1) ? 'bg-line' : 'bg-point'}`} />)}
+        <span ref={win} className="pointer-events-none absolute -inset-y-1 rounded-[4px] border-2 border-ink bg-white/30" />
+      </div>
     </div>
   </div>
 }

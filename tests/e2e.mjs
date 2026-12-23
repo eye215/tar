@@ -62,7 +62,7 @@ await check('Q07', '선택·취소·순서 변경', async () => {
   await page.getByRole('button', { name: /^2번째 .*, 2번 위치/ }).waitFor(); await btn('빼기').waitFor(); await shot('06-picked')
   eq(await page.locator('[data-mini].bg-up').getAttribute('data-mini'), '3')   // 미니 지도: 다음에 고를 네 번째 자리
   const bar = page.locator('[data-deckbar]'), box = await bar.boundingBox()
-  await bar.click({ position: { x: box.width / 2, y: 12 } }); await page.waitForTimeout(250); const [, a, b] = (await page.getByText(/78장 중/).textContent()).match(/(\d+)~(\d+)/).map(Number); truthy(a < 40 && b > 39, `막대 가운데를 눌렀는데 ${a}~${b}`); await shot('06b-middle')
+  await bar.click({ position: { x: box.width / 2, y: 22 } }); await page.waitForTimeout(250); const [, a, b] = (await page.getByText(/78장 중/).textContent()).match(/(\d+)~(\d+)/).map(Number); truthy(a < 40 && b > 39, `막대 가운데를 눌렀는데 ${a}~${b}`); await shot('06b-middle')
   await slot(2).scrollIntoViewIfNeeded()
 })
 const readingId = page.url().split('/').pop(), api = path => page.evaluate(async p => (await fetch('/api' + p)).json(), path)
