@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { commitDeck } from '../shared/commitment.ts'
+import tarot from '../seed/tarot.json' with { type: 'json' }
 import { CARDS } from '../shared/cards.ts'
+import { SYMBOLS } from '../shared/symbols.ts'
 import { readAiEnv, type AiEnv } from '../server/ai.ts'
 import { signSession } from '../server/auth.ts'
 import { checksum } from '../server/backup.ts'
@@ -16,7 +18,11 @@ const slotsOf = (deck: string) => db.query('select slot, card_id, orientation fr
 
 it('DB의 카드 78장이 seed와 같다', async () => {
   const rows = await db.query('select id, name_ko, meanings from cards order by id')
-  expect(rows).toEqual([...CARDS].sort((a, b) => (a.id < b.id ? -1 : 1)).map(c => ({ id: c.id, name_ko: c.name_ko, meanings: { upright: c.upright, reversed: c.reversed, symbol: c.symbol } })))
+  expect(rows).toEqual([...tarot.cards].sort((a, b) => (a.id < b.id ? -1 : 1)).map(c => ({ id: c.id, name_ko: c.name_ko, meanings: { upright: c.upright, reversed: c.reversed, symbol: c.symbol } })))
+})
+it('78장 모두 그림 속 상징과 뜻이 있다', () => {
+  expect(Object.keys(SYMBOLS).sort()).toEqual(tarot.cards.map(c => c.id).sort())
+  for (const c of CARDS) { expect(c.symbol).toBe(SYMBOLS[c.id]); expect(c.symbol).toMatch(/^[^()]+\([^()]+\)(, [^()]+\([^()]+\))+$/) }
 })
 describe('Q21 인증', () => {
   it('미인증 401, 다른 사용자 403, 변조 쿠키 401', async () => {

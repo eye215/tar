@@ -51,7 +51,7 @@ export function interpretLocal(input: InterpretInput): Interpretation {
   const result = cards.map(c => {
     const second = c.keys[1] ?? c.opposite[0]!
     let traditional = `${josa(c.card.name_ko, '은/는')} ${ORIENTATION_KO[c.orientation]}일 때 전통적으로 ${josa(c.keys.join(', '), '을/를')} 뜻해요.`
-    if (detail !== 'brief' && c.card.arcana === 'major') traditional += ` 그림의 상징은 '${c.card.symbol}'이에요.`
+    if (detail !== 'brief') traditional += ` 그림의 상징: ${c.card.symbol}.`
     if (style === 'expert' || detail === 'deep') traditional += c.card.suit
       ? ` ${josa(SUITS[c.card.suit]!.ko, '은/는')} ${josa(SUITS[c.card.suit]!.theme, '을/를')} 다루는 슈트예요.`
       : ' 메이저 아르카나라서 일상적인 사건보다 큰 주제를 가리키는 카드로 봐요.'

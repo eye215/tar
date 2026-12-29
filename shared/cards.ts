@@ -1,12 +1,13 @@
 import tarot from '../seed/tarot.json' with { type: 'json' }
 import presets from '../seed/spreads.json' with { type: 'json' }
+import { SYMBOLS } from './symbols.ts'
 import type { Orientation, Spread } from './schema.ts'
 
 export type Card = {
   id: string; arcana: string; suit?: string; rank?: string; number: number; name_ko: string; name_en: string
   element?: string; domain?: string; upright: string[]; reversed: string[]; symbol: string
 }
-export const CARDS = tarot.cards as Card[]
+export const CARDS: Card[] = (tarot.cards as Card[]).map(c => ({ ...c, symbol: SYMBOLS[c.id] ?? c.symbol }))
 const byId = new Map(CARDS.map(c => [c.id, c]))
 export const cardOf = (id: string): Card => {
   const c = byId.get(id)
