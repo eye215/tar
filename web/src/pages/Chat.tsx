@@ -105,7 +105,7 @@ function Bubble({ m, prev, c, busy, reread, ask }: { m: Message; prev?: Message;
   return <div className="flex items-end gap-2"><Cat mood={m.kind === 'clarify' ? 'listen' : m.kind === 'care' ? 'listen' : 'happy'} size={52} className="shrink-0" /><p className="min-w-0 rounded-panel rounded-bl-md bg-berry px-4 py-3 whitespace-pre-wrap">{m.content}</p></div>
 }
 function ReadingCard({ r, last, busy, ask }: { r: Reading; last: boolean; busy: boolean; ask: (q: string) => void }) {
-  const it = r.interpretations.at(-1), cta = { planned: '자리 보고 카드 섞기', selecting: '카드 이어서 고르기', locked: '카드 공개하기', revealed: '해석 보기', interpreting: '해석 보기', abandoned: '멈춘 리딩 열기' }[r.status as string] ?? '해석 전체 보기'
+  const it = r.interpretations.at(-1), cta = { planned: '카드 고르러 가기', selecting: '카드 이어서 고르기', locked: '카드 공개하기', revealed: '해석 보기', interpreting: '해석 보기', abandoned: '멈춘 리딩 열기' }[r.status as string] ?? '해석 전체 보기'
   return (
     <div className="flex items-end gap-2"><Cat mood={it ? 'happy' : 'think'} size={52} className="shrink-0" />
       <div className="min-w-0 flex-1"><div className="panel !rounded-bl-md">
@@ -113,7 +113,7 @@ function ReadingCard({ r, last, busy, ask }: { r: Reading; last: boolean; busy: 
         <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1"><h3>{r.spread.name}</h3><span className="chip">{r.spread.positions.length}장</span>{r.parent_id && <span className="chip">보충</span>}{r.source === 'physical' && <span className="chip">실물 카드{r.deck_name ? ` · ${r.deck_name}` : ''}</span>}<span className="text-[13px] text-soft">{STATUS[r.status]}</span></div>
         {r.cards.length > 0 && r.status !== 'selecting' && <div className="mt-3 flex flex-wrap gap-1.5">{r.cards.map(k => <div key={k.positionId} className="w-11">{k.cardId ? <CardFace id={k.cardId} orientation={k.orientation} /> : <CardBack />}</div>)}</div>}
         {it && <p className="mt-3">{it.result.summary}</p>}
-        <Link to={`/reading/${r.id}`} className={`${it ? 'btn-soft' : 'btn-main'} mt-4 w-full sm:w-auto`}>{cta}<ChevronRight size={17} aria-hidden /></Link>
+        <Link to={`/reading/${r.id}`} state={r.status === 'planned' ? { auto: true } : undefined} className={`${it ? 'btn-soft' : 'btn-main'} mt-4 w-full sm:w-auto`}>{cta}<ChevronRight size={17} aria-hidden /></Link>
       </div>
         {last && it && !busy && <div className="mt-2 flex flex-wrap gap-2">{it.result.followups.slice(0, 3).map(f => <button key={f} className="toggle !py-2 text-left !text-[14px]" onClick={() => ask(f)}>{f}</button>)}</div>}
       </div>

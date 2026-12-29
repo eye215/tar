@@ -3,6 +3,7 @@ import { commitDeck } from '../shared/commitment.ts'
 import tarot from '../seed/tarot.json' with { type: 'json' }
 import { CARDS } from '../shared/cards.ts'
 import { SYMBOLS } from '../shared/symbols.ts'
+import { elementsOf, FIELDS, fieldsFor } from '../server/elements.ts'
 import { TOPICS, topicsOf } from '../shared/topics.ts'
 import { readAiEnv, type AiEnv } from '../server/ai.ts'
 import { signSession } from '../server/auth.ts'
@@ -27,6 +28,10 @@ it('78장 모두 그림 속 상징과 뜻이 있다', () => {
 })
 it('78장 모두 열 분야의 풀이가 정·역방향으로 있다', () => {
   for (const c of CARDS) for (const side of ['upright', 'reversed'] as const) { const t = topicsOf(c.id, side); expect(Object.keys(t)).toEqual([...TOPICS]); for (const v of Object.values(t)) expect(v?.trim(), c.id).toBeTruthy() }
+})
+it('78장 모두 요소별 상징이 일곱 분야로 있고, 질문에서 분야를 짚는다', () => {
+  for (const c of CARDS) { const e = Object.values(elementsOf(c.id)); expect(e.length, c.id).toBeGreaterThanOrEqual(3); for (const v of e) { expect(Object.keys(v)).toEqual([...FIELDS]); for (const x of Object.values(v)) expect(x?.trim(), c.id).toBeTruthy() } }
+  expect(fieldsFor('썸 타는 사람이 저를 어떻게 볼까요?')).toEqual(['연애', '관계·마음']); expect(fieldsFor('직장 동료가 저를 좋아하는 걸까요')).toEqual(['연애', '직장·이직', '관계·마음']); expect(fieldsFor('다음 주 운세')).toEqual([...FIELDS])
 })
 describe('Q21 인증', () => {
   it('미인증 401, 다른 사용자 403, 변조 쿠키 401', async () => {
@@ -239,7 +244,7 @@ describe('외부 AI', () => {
   type Ask = { p: string; model: string; system: string; user: string; plan: boolean; data: any; body: any; headers: Headers; n: number }
   const PLAN = { action: 'new', reason: '맞춤이에요', spread: { name: 'AI 배열', layout: 'grid', positions: [{ id: 'a', label: '시작', purpose: '출발점', x: 0, y: 0 }, { id: 'b', label: '끝', purpose: '도착점', x: 1, y: 0 }] }, clarification: null }
   const goodRead = (d: any) => ({ ...interpretLocal({ question: d.question, focus: null, spread: { name: 'x', layout: 'grid', positions: d.cards.map((c: any, i: number) => ({ id: c.positionId, label: c.position, purpose: 'x', x: i, y: 0 })) }, cards: d.cards.map((c: any) => ({ cardId: c.cardId, positionId: c.positionId, orientation: c.orientation })), style: 'warm', detail: 'normal' }), situation: '지금 상황이에요', flow: '앞으로의 흐름이에요' })
-  const good = (a: Ask) => a.plan ? PLAN : a.system.includes('연결 확인') ? { ok: true } : a.system.includes('채점') ? { korean: 12, understanding: 15, cards: 10, relations: 10, depth: 10, context: 6, comment: '무난해요' } : a.system.includes('5문장') ? { message: '이야기해요' } : goodRead(a.data)
+  const good = (a: Ask) => a.plan ? PLAN : a.system.includes('연결 확인') ? { ok: true } : a.system.includes('채점') ? { korean: 12, understanding: 15, cards: 10, relations: 10, depth: 10, context: 6, comment: '무난해요' } : a.system.includes('3~8문장') ? { message: '이야기해요' } : goodRead(a.data)
   const fake = (keys: Record<string, string>, reply: (a: Ask) => unknown = good, extra: Partial<AiEnv> = {}) => {
     const asks: Ask[] = [], lists: string[] = []
     const fetch = async (url: any, init: any = {}) => {
@@ -410,6 +415,15 @@ describe('외부 AI', () => {
     await put('dead-key-00001', '30 seconds'); await put('live-key-00001', '3 seconds')
     expect((await v.raw('POST', '/plan', { question: '오늘 하루 어떨까?', local: true }, { 'idempotency-key': 'dead-key-00001' })).status).toBe(200)
     expect((await v.raw('POST', '/plan', { question: '오늘 하루 어떨까?', local: true }, { 'idempotency-key': 'live-key-00001' })).json.code).toBe('in_progress')
+  })
+  it('이어서 물으면 상담을 연 고민과 앞에서 해 준 풀이가 AI에 함께 간다', async () => {
+    const { v, asks } = await setup({ gemini: 'G' })
+    const r = await v.draw('썸 타는 사람이 저를 어떻게 볼까요?'); await v.ok('POST', `/readings/${r.id}/interpret`, {})
+    const first = asks.at(-1)!.data; expect(Object.keys(Object.values(first.cards[0].elements as object)[0])).toEqual(['연애', '관계·마음'])
+    const said = (await v.ok('GET', `/readings/${r.id}`)).interpretations[0].result
+    asks.length = 0; await v.ok('POST', '/plan', { question: '그럼 언제쯤이야?', conversationId: r.conversation_id })
+    const h = asks[0]!.data.history; expect(h.opening).toBe('썸 타는 사람이 저를 어떻게 볼까요?'); expect(said.summary.startsWith(h.readings.at(-1).answer.summary.replace(/…$/, ''))).toBe(true); expect(h.readings.at(-1).answer.cards.length).toBe(r.cards.length)
+    asks.length = 0; await v.ok('POST', `/readings/${r.id}/interpret`, { focus: '더 자세히' }); expect(asks.at(-1)!.data.history.readings.length).toBe(1); expect(Object.keys(Object.values(asks.at(-1)!.data.cards[0].elements as object)[0])).toEqual(['연애', '관계·마음'])
   })
   it('중단하거나 새 풀이를 시작하면 앞서 쓰던 풀이는 저장하지 않는다', async () => {
     let release!: () => void; const gate = new Promise<void>(f => { release = f })

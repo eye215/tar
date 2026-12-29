@@ -87,7 +87,7 @@ await check('Q29b', '공개·자동 해석·저장', async () => {
 })
 await check('Q18', '후속 재해석은 같은 카드', async () => {
   const before = (await api(`/readings/${readingId}`)).cards
-  await btn('다른 관점으로 다시 해석해줘').click(); await btn('보내기').click(); await page.getByRole('link', { name: '카드별로 자세히 보기' }).waitFor(); await page.waitForTimeout(200); await shot('12-reinterpret')
+  await btn('다른 관점으로 다시 해석해줘').click(); await page.getByRole('link', { name: '카드별로 자세히 보기' }).waitFor(); await page.waitForTimeout(200); await shot('12-reinterpret')
   const r = await api(`/readings/${readingId}`); eq(r.cards, before); eq(r.interpretations.length, 2)
 })
 await check('Q12', '보충 카드는 같은 덱에서', async () => {

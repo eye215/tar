@@ -280,7 +280,8 @@ function Result({ r }: { r: Reading }) {
   const x: Interpretation | null | undefined = draft && (draft.title || draft.summary) ? draft as Interpretation : loading ? null : it?.result, done = !loading && it ? it : null
   const byAi = r.interpretations.filter(i => i.source === 'ai').filter((i, n, l) => l.findLastIndex(x => x.model === i.model) === n)   // AI마다 가장 최근 해석 하나씩
   const reveal = (ids: string[]) => run(() => api('POST', `/readings/${r.id}/reveal`, { positionIds: ids }))
-  const go = (q: string) => { sessionStorage.setItem(`draft:${r.conversation_id}`, q); nav(`/chat/${r.conversation_id}`) }
+  // 누르면 상담 화면으로 가면서 바로 보낸다. 보내기를 한 번 더 누르게 하지 않는다
+  const go = (question: string) => { kept.set(`pending:${r.conversation_id}`, { question, key: newKey(), depth: localStorage.getItem(`depth:${r.conversation_id}`) === 'deep' ? 'deep' : 'normal' }); nav(`/chat/${r.conversation_id}`) }
   const copy = async () => {
     const x = it!.result, t = [x.title, `질문: ${r.question}`, x.summary, ...x.cards.map(c => `[${r.spread.positions.find(p => p.id === c.positionId)?.label}] ${cardOf(c.cardId).name_ko} ${ORIENTATION_KO[c.orientation]}\n${c.contextual}`), x.relationships, x.overall, ...x.advice.map(a => `- ${a}`), x.limitations].join('\n\n')
     try { await navigator.clipboard.writeText(t); toast('해석을 복사했어요') } catch { toast('복사하지 못했어요') }
@@ -322,7 +323,7 @@ function Result({ r }: { r: Reading }) {
         {done && (it => <section className="border-t border-line pt-5">
           <h3 className="!text-[20px]">더 물어보기</h3>
           <div className="mt-2 flex flex-wrap gap-2">{x.followups.map(f => <button key={f} className="toggle !py-2 text-left !text-[14px]" onClick={() => go(f)}>{f}</button>)}</div>
-          <form className="mt-3 flex gap-2" onSubmit={e => { e.preventDefault(); if (ask.trim()) go(ask.trim()) }}><input className="field" aria-label="추가 질문" placeholder="직접 적기" maxLength={2000} value={ask} onChange={e => setAsk(e.target.value)} /><button className="btn-main shrink-0" disabled={!ask.trim()}>상담으로</button></form>
+          <form className="mt-3 flex gap-2" onSubmit={e => { e.preventDefault(); if (ask.trim()) go(ask.trim()) }}><input className="field" aria-label="추가 질문" placeholder="이어서 물어보기" maxLength={2000} value={ask} onChange={e => setAsk(e.target.value)} /><button className="btn-main shrink-0" disabled={!ask.trim()}>물어보기</button></form>
           <div className="mt-5 flex flex-wrap gap-2"><button className="btn-soft" onClick={() => { setStyle(it.style); setDetail(it.detail); setAgain(true) }}><RotateCcw size={17} aria-hidden />다시 해석</button><button className="btn-soft" onClick={() => setPick(true)}><Sparkles size={17} aria-hidden />다른 AI로 해석</button><button className="btn-line" onClick={copy}><Copy size={17} aria-hidden />복사</button>{r.deck && <Link className="btn-line" to={`/verify/${r.deck.id}?r=${r.id}`}><ShieldCheck size={17} aria-hidden />덱 확인</Link>}</div>
         </section>)(done)}
       </article>}

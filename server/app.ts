@@ -17,6 +17,7 @@ import { buildSpread, CRISIS_MESSAGE, isCrisis, planLocal } from './planner.ts'
 import { loadReading, loadReadings, lockReading } from './readings.ts'
 import { dealDeck, newNonce, shuffle } from './rng.ts'
 import { clip } from './text.ts'
+import { cardOf } from '../shared/cards.ts'
 
 export type Deps = { db: Db; ownerEmail: string; secret: string; authenticate: Authenticate; ai: AiEnv; production: boolean; clientIp?: (c: Context) => string }
 type Vars = { Variables: { owner: string; deps: Deps } }
@@ -63,8 +64,15 @@ async function historyFor(q: Q, owner: string, s: Settings, conv: string | null,
     const others = await q.query('select r.id from readings r join conversations c on c.id = r.conversation_id where c.topic_id = $1 and c.id <> $2 and c.deleted_at is null order by r.created_at desc limit 3', [c.topic_id, conv])
     if (others.length) rs = [...await loadReadings(q, owner, { ids: others.map(o => o.id) }), ...rs]
   }
-  const msgs = await q.query(`select role, content from messages where conversation_id = $1 and kind in ('text','clarify','chat','compare') order by seq desc limit 6`, [conv])
-  return { readings: await digests(q, owner, rs.filter(r => isDone(r) && r.id !== skip).slice(-5)), messages: msgs.reverse().map(m => ({ role: m.role, content: clip(m.content, m.role === 'user' ? 2000 : 400) })) }
+  const msgs = await q.query(`select role, content from messages where conversation_id = $1 and kind in ('text','clarify','chat','compare') order by seq desc limit 10`, [conv])
+  const [open] = await q.query(`select content from messages where conversation_id = $1 and role = 'user' order by seq limit 1`, [conv])
+  const used = rs.filter(r => isDone(r) && r.id !== skip).slice(-5), ds = await digests(q, owner, used)
+  // 앞에서 해 준 풀이도 함께 보내야 이어서 답할 수 있다. 바로 앞 풀이는 자세히, 그 전은 짧게
+  const readings = used.map((r, i) => {
+    const it = r.interpretations.findLast(x => !x.focus) ?? r.interpretations.at(-1), last = i === used.length - 1, d = ds[i]!
+    return { ...d, cards: d.cards.map(k => ({ ...k, name: cardOf(k.cardId).name_ko })), answer: it ? { summary: clip(it.result.summary, last ? 600 : 300), overall: clip(it.result.overall, last ? 600 : 200), ...(last ? { cards: it.result.cards.map(k => ({ card: cardOf(k.cardId).name_ko, said: clip(k.contextual, 180) })), advice: it.result.advice.slice(0, 3).map(a => clip(a, 150)) } : {}) } : null }
+  })
+  return { opening: clip(open?.content ?? '', 2000), readings, messages: msgs.reverse().map(m => ({ role: m.role, content: clip(m.content, m.role === 'user' ? 2000 : 400) })) }
 }
 
 async function interpret(c: C, id: string, o: { style?: Settings['style']; detail?: Settings['detail']; focus?: string | null; other?: boolean; model?: string | null; local?: boolean }, onText?: (text: string, model: string) => void) {
@@ -88,7 +96,7 @@ async function interpret(c: C, id: string, o: { style?: Settings['style']; detai
     const input: InterpretInput = { question: r.question, focus: o.focus ?? null, spread: r.spread, cards: confirmed(r), style: o.style ?? s.style, detail: o.detail ?? s.detail }
     const ais = r.interpretations.filter(i => i.source === 'ai')
     const g = gate(ai), useAi = g.ok && !o.local
-    const res = useAi ? await interpretWithAi({ q: db, owner, env: ai, signal }, input, await historyFor(db, owner, s, r.conversation_id, id),
+    const res = useAi ? await interpretWithAi({ q: db, owner, env: ai, signal }, input, await historyFor(db, owner, s, r.conversation_id, o.focus ? undefined : id),
       { onText, ...(o.model ? { only: o.model } : o.other ? { avoid: ais.map(i => lineage(i.model)) } : input.focus && ais.length ? { first: family(ais.at(-1)!.model) } : {}) }) : null
     if (signal.aborted) throw new ApiError(499, 'aborted', '요청을 중단했어요', true)
     // AI가 답하지 못하면 기본 해석으로 몰래 바꾸지 않는다. 다시 시도할지, 다른 모델을 쓸지, 기본 해석을 볼지는 주인이 고른다
