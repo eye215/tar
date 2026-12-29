@@ -45,7 +45,7 @@ export const zInterpretation = z.object({
     cardId: z.string(), positionId: z.string(), orientation: zOrientation,
     traditional: text, contextual: text, shadow: text,
   })).min(1).max(15),
-  relationships: text, opportunities: list, obstacles: list, overall: text,
+  /** 뒤쪽 항목은 글이 끊겨 빠질 수 있다. 비어 있으면 화면에서 그 칸을 뺀다 */ relationships: z.string().trim().max(3000), opportunities: list, obstacles: list, overall: z.string().trim().max(3000),
   advice: list, alternatives: list, followups: list, limitations: text,
 })
 

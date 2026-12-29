@@ -218,15 +218,18 @@ function Result({ r }: { r: Reading }) {
   const all = r.cards.every(c => c.revealed), started = r.cards.some(c => c.revealed)
   const it = r.interpretations.find(i => i.version === Number(params.get('v'))) ?? r.interpretations.at(-1)
   const [live, setLive] = useState<{ model: string; text: string } | null>(null)
+  const had = useRef(false); had.current = r.interpretations.length > 0
   const interpret = useCallback(async (body: object, _key?: string) => {
     const me = ac.current = new AbortController(); last.current = body; setLoading(true); setErr(null); setHide(false); setLive(null); kept.set(keep, { at: Date.now() })
-    let text = '', model = '', shown = 0
+    let text = '', model = '', shown = 0, best = '', failed = false
+    // 다음 AI로 넘어가도 읽던 글은, 새 글이 그만큼 쓰일 때까지 그대로 둔다
+    const view = () => ({ model, text: text.length < best.length ? best : text })
     try {
       // 얼마 전에 글자를 받다가 끊긴 적이 있으면 한 번에 받는다
-      if (Date.now() - Number(localStorage.getItem('nostream') ?? 0) < 3600_000) await patient(`/readings/${r.id}/interpret`, body, { key: newKey(), signal: me.signal, max: 130 })
+      if (Date.now() - Number(localStorage.getItem('nostream') ?? 0) < 3600_000) await patient(`/readings/${r.id}/interpret`, body, { key: newKey(), signal: me.signal, max: 170 })
       else await stream(`/readings/${r.id}/interpret`, { ...body, stream: true }, me.signal, e => {
-        if (e.t === 'reset') { text = ''; model = e.model } else text += e.s
-        if (e.t === 'reset' || Date.now() - shown > 120) { shown = Date.now(); setLive({ model, text }) }
+        if (e.t === 'reset') { if (text.length > best.length) best = text; text = ''; model = e.model } else text += e.s
+        if (e.t === 'reset' || Date.now() - shown > 120) { shown = Date.now(); setLive(view()) }
       })
       if (alive.current) setParams({}, { replace: true }); put(await api<Reading>('GET', `/readings/${r.id}`))
     } catch (e) {
@@ -240,10 +243,11 @@ function Result({ r }: { r: Reading }) {
       }
       if (e instanceof ApiError && e.code === 'offline' && alive.current && !me.signal.aborted) try {   // 서버 쪽 작업도 끊겼으면 한 번에 받는 방식으로 다시 받는다
         localStorage.setItem('nostream', String(Date.now())); setLive(null)
-        await patient(`/readings/${r.id}/interpret`, body, { key: newKey(), signal: me.signal, max: 130 }); put(await api<Reading>('GET', `/readings/${r.id}`)); return
+        await patient(`/readings/${r.id}/interpret`, body, { key: newKey(), signal: me.signal, max: 170 }); put(await api<Reading>('GET', `/readings/${r.id}`)); return
       } catch (x) { e = x }
+      failed = true
       if (alive.current) setErr({ message: messageOf(e), ai: e instanceof ApiError && e.code === 'ai_failed' })
-    } finally { if (alive.current) kept.drop(keep); setLoading(false); setLive(null) }   // 화면을 떠난 것이면 표시를 남겨, 돌아왔을 때 새로 시작하지 않고 이어 받는다
+    } finally { if (alive.current) kept.drop(keep); setLoading(false); setLive(failed && !had.current && view().text ? view() : null) }   // 실패해도 읽던 글은 지우지 않는다. 화면을 떠난 것이면 표시를 남겨, 돌아왔을 때 새로 시작하지 않고 이어 받는다
   }, [r.id, setParams, keep])
   // 카드를 다 뒤집으면 처음에 고른 깊이로 바로 풀이를 시작한다. 방금 나갔다 온 것이면 쓰던 풀이가 저장되기를 먼저 기다린다
   const begun = useRef(false)
@@ -252,10 +256,10 @@ function Result({ r }: { r: Reading }) {
     if (!all || r.interpretations.length || begun.current) return
     begun.current = true
     const detail = localStorage.getItem(`depth:${r.conversation_id}`) === 'deep' ? 'deep' : 'normal', k = kept.get<{ at: number }>(keep)
-    if (!k?.at || Date.now() - k.at > 120_000) { void interpret({ detail }); return }   // 서버는 길어야 100초쯤 쓴다. 그동안은 새로 시작하지 않는다
+    if (!k?.at || Date.now() - k.at > 160_000) { void interpret({ detail }); return }   // 서버는 길어야 140초쯤 쓴다. 그동안은 새로 시작하지 않는다
     setLoading(true)
     void (async () => {
-      while (alive.current && Date.now() - k.at < 120_000) {
+      while (alive.current && Date.now() - k.at < 160_000) {
         await new Promise(f => setTimeout(f, 3000))
         const n = await api<Reading>('GET', `/readings/${r.id}`).catch(() => null)
         if (n?.interpretations.length) { kept.drop(keep); setLoading(false); put(n); return }
@@ -299,7 +303,7 @@ function Result({ r }: { r: Reading }) {
       {!all && <div className="mt-6 text-center"><p>{started ? '남은 카드도 눌러서 뒤집어 주세요.' : '선택이 확정됐어요. 한 장씩 눌러 뒤집어 보세요.'}</p><button className="btn-main mt-3" disabled={busy} onClick={() => void reveal(r.spread.positions.map(p => p.id))}>한꺼번에 공개</button></div>}
       <Wait open={loading && !hide && !x} mood="read" text={live?.model ? `${live.model}에게 물어보고 있어요…` : '수정구슬을 들여다보고 있어요…'} onStop={stop} onHide={() => setHide(true)} />
       {loading && (hide || x) && <div role="status" className="mt-6 flex flex-wrap items-center justify-center gap-3 text-center">{!x && <Cat mood="read" size={72} />}<p className="text-soft">{x ? `${live?.model ?? 'AI'}가 쓰고 있어요…` : '수정구슬을 들여다보고 있어요…'}</p><button className="btn-line !min-h-9 !py-1" onClick={stop}><Square size={14} fill="currentColor" aria-hidden />중단</button></div>}
-      {err && !loading && <div role="alert" className="mt-6 flex flex-col items-center gap-2 text-center"><Cat mood="error" /><p>{err.message}</p><p className="text-soft">카드는 그대로 있어요.{err.ai && ' 어떻게 할지 골라 주세요.'}</p>
+      {err && !loading && <div role="alert" className="mt-6 flex flex-col items-center gap-2 text-center"><Cat mood="error" /><p>{err.message}</p><p className="text-soft">{x && !done ? '여기까지 쓴 글은 아래에 남겨 뒀어요. 저장되지는 않았어요. ' : ''}카드는 그대로 있어요.{err.ai && ' 어떻게 할지 골라 주세요.'}</p>
         <div className="flex flex-wrap justify-center gap-2"><button className="btn-main" onClick={() => void interpret(last.current, newKey())}><RotateCcw size={17} aria-hidden />다시 시도</button>
           {err.ai && <><button className="btn-soft" onClick={() => setPick(true)}>다른 AI 고르기</button><button className="btn-line" onClick={() => void interpret({ ...last.current, other: undefined, model: undefined, local: true }, newKey())}>기본 해석 보기</button></>}
           {it && <button className="btn-line" onClick={() => setErr(null)}>닫기</button>}</div></div>}
@@ -311,7 +315,7 @@ function Result({ r }: { r: Reading }) {
           {done && (it => <p className="mt-3 text-[13px] text-soft">{it.source === 'ai' ? `AI 해석 · ${AI_PROVIDERS[it.provider] ?? it.provider} · ${it.model}${it.task ? ` · ${AI_TASKS[it.task] ?? it.task}` : ''}${it.ms != null ? ` · ${Math.max(1, Math.round(it.ms / 1000))}초 걸림` : ''}${it.fallback ? ' · 먼저 물어본 AI가 답하지 못해 대신 답했어요' : ''} ·` : '기본 해석: 앱에 담긴 카드 의미로 만들었고 AI는 쓰지 않았어요.'} {new Date(it.created_at).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })}{it.notice && <span className="block">{it.notice}</span>}</p>)(done)}
         </header>
         {x.situation && <section><h3 className="!text-[20px]">지금 상황</h3><p className="mt-1">{x.situation}</p></section>}
-        {x.cards.length > 0 && <section><h3 className="mb-2 !text-[20px]">카드별로 보기</h3><ol className="divide-y divide-line">{x.cards.map(c => <li key={c.positionId} className="flex gap-4 py-4"><div className="w-16 shrink-0"><CardFace id={c.cardId} orientation={c.orientation} /></div><div className="min-w-0 flex-1"><div className="flex items-start justify-between gap-3"><p className="text-[14px] text-soft">{r.spread.positions.find(p => p.id === c.positionId)?.label}</p>{r.spread.positions.length > 1 && <MiniSpread solo spread={r.spread} now={r.spread.positions.findIndex(p => p.id === c.positionId)} />}</div><h4 className="font-title text-[17px]">{cardOf(c.cardId).name_ko} {ORIENTATION_KO[c.orientation]}</h4><p className="mt-1 flex flex-wrap gap-1.5">{cardOf(c.cardId)[c.orientation].map(k => <span key={k} className="chip">{k}</span>)}</p><p className="mt-2">{c.contextual}</p><p className="mt-2 text-[15px] text-soft">{c.traditional}</p><p className="mt-1 text-[15px] text-soft">{c.shadow}</p></div></li>)}</ol></section>}
+        {x.cards.length > 0 && <section><h3 className="mb-2 !text-[20px]">카드별로 보기</h3><ol className="divide-y divide-line">{x.cards.map(c => <li key={c.positionId} className="flex gap-4 py-4"><div className="w-16 shrink-0"><CardFace id={c.cardId} orientation={c.orientation} /></div><div className="min-w-0 flex-1"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-[14px] text-soft">{r.spread.positions.find(p => p.id === c.positionId)?.label}</p><h4 className="font-title text-[17px]">{cardOf(c.cardId).name_ko} {ORIENTATION_KO[c.orientation]}</h4><p className="mt-1 flex flex-wrap gap-1.5">{cardOf(c.cardId)[c.orientation].map(k => <span key={k} className="chip">{k}</span>)}</p></div>{r.spread.positions.length > 1 && <MiniSpread solo spread={r.spread} now={r.spread.positions.findIndex(p => p.id === c.positionId)} />}</div><p className="mt-2">{c.contextual}</p><p className="mt-2 text-[15px] text-soft">{c.traditional}</p><p className="mt-1 text-[15px] text-soft">{c.shadow}</p></div></li>)}</ol></section>}
         {x.relationships && <section><h3 className="!text-[20px]">카드 사이의 이야기</h3><p className="mt-1">{x.relationships}</p></section>}
         {x.flow && <section><h3 className="!text-[20px]">앞으로의 흐름</h3><p className="mt-1">{x.flow}</p></section>}
         <div className="grid gap-5 sm:grid-cols-2"><Lines title="기회" items={x.opportunities} /><Lines title="살펴볼 점" items={x.obstacles} /></div>

@@ -141,6 +141,10 @@ await check('AI2', 'AI 실패 시 직접 고르기, 여러 AI 비교, AI 관리 
   await p2.goto(URL_ + '/ai'); await p2.getByText('품질').first().waitFor(); await p2.getByText('꺼져 있는 모델 1개').click(); await p2.getByText('Gemini 4 Hydrogen').waitFor()
   truthy(await p2.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'AI 관리 화면이 옆으로 넘침'); await p2.screenshot({ path: `${OUT}/23-ai-admin.png`, fullPage: true })
   await p2.getByRole('button', { name: '바꾸기' }).first().click(); await p2.getByLabel('1순위').waitFor(); eq(await p2.getByLabel('1순위').inputValue(), 'gemini-flash');
+  // 쓰다가 실패해도 읽던 글은 화면에 남는다
+  const p3 = await ctx.newPage(); await p3.route(`**/api/readings/${readingId}`, async r => { const res = await r.fetch(), b = await res.json(); b.interpretations = []; b.status = 'revealed'; return r.fulfill({ json: b }) })
+  await p3.route('**/interpret', r => r.fulfill({ contentType: 'application/x-ndjson', body: [{ t: 'reset', model: 'AI 하나' }, { t: 'd', s: '{"title":"읽던 제목","summary":"읽던 풀이예요","situation":"쓰다' }, { t: 'reset', model: 'AI 둘' }, { t: 'd', s: '{"ti' }, { t: 'error', code: 'ai_failed', message: '응답이 너무 늦었어요' }].map(x => JSON.stringify(x)).join('\n') + '\n' }))
+  await p3.goto(`${URL_}/reading/${readingId}`); await p3.getByRole('alert').waitFor(); await p3.getByText('읽던 풀이예요').waitFor(); await p3.getByText('여기까지 쓴 글은').waitFor(); await p3.getByRole('alert').scrollIntoViewIfNeeded(); await p3.screenshot({ path: `${OUT}/25-kept-text.png` }); await p3.close()
   // 답을 기다리다 나갔다 와도 같은 질문을 이어 받는다
   await p2.unroute('**/interpret'); let plans = []
   await p2.route('**/api/plan', async r => { plans.push(r.request().headers()['idempotency-key']); await new Promise(f => setTimeout(f, 1500)); return r.fulfill({ status: 503, json: { code: 'ai_failed', message: '답을 받지 못했어요', retryable: true } }) })

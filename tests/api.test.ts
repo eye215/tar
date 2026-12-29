@@ -409,6 +409,21 @@ describe('외부 AI', () => {
       expect((await v.ok('GET', `/readings/${r.id}`)).interpretations[0]).toMatchObject({ source: 'ai', provider: 'cloudflare' })
     }
   })
+  it('끝부분만 끊긴 풀이는 살려서 저장하고, 카드 풀이가 덜 된 글은 저장하지 않는다', async () => {
+    let at = '"overall"'
+    const run = async (_m: string, a: any) => {
+      const plan = a.messages[0].content.includes('계획 담당'), text = JSON.stringify(good({ plan, system: a.messages[0].content, data: JSON.parse(a.messages[1].content.split('\n')[1]) } as any))
+      if (plan || !a.stream) return { response: text }
+      const k = at === '"overall"' ? text.indexOf(at) + 15 : text.indexOf('"cards"') + 60
+      return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: text.slice(0, k) } }] })}\n\ndata: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'length' }] })}\n\n`).body
+    }
+    const { v } = await setup({}, undefined, { ai: { run } as any, freeConfirmed: ['cloudflare'] }), r = await v.draw('오늘 하루 어떨까?')
+    const last = async (id: string) => JSON.parse((await v.raw('POST', `/readings/${id}/interpret`, { stream: true })).text.trim().split('\n').at(-1)!)
+    expect(await last(r.id)).toEqual({ t: 'done' })
+    const it = (await v.ok('GET', `/readings/${r.id}`)).interpretations[0]; expect(it.result.cards.length).toBe(r.cards.length); expect(it.result.overall).toBe(''); expect(it.notice).toContain('끊겨')
+    at = 'cards'; const r2 = await v.draw('내일 하루 어떨까?')
+    expect(await last(r2.id)).toMatchObject({ t: 'error', code: 'ai_failed' }); expect((await v.ok('GET', `/readings/${r2.id}`)).interpretations).toEqual([])
+  })
   it('도중에 끊긴 요청의 키는 20초 뒤에 풀리고, 살아 있는 요청의 키는 막아 둔다', async () => {
     const { v } = await setup({})
     const put = (key: string, age: string) => db.query(`insert into idempotency_keys (owner_id, key, route, created_at) values ($1, $2, '/api/plan', now() - interval '${age}')`, [OWNER, key])
@@ -464,7 +479,7 @@ describe('외부 AI', () => {
   })
   it('자동: 다 쓴 곳은 건너뛰고 다음 회사로 넘어가며 카드는 그대로다', async () => {
     const { v, asks } = await setup({ nvidia: 'N', openrouter: 'O', gemini: 'G' }, a => a.p === 'gemini' ? good(a) : new Response('{"error":{"message":"Rate limit exceeded: free-models-per-min"}}', { status: 429 }))
-    await v.ok('PUT', '/ai/prefs', { routes: { spread: ['nemotron-super'] } })
+    await v.ok('PUT', '/ai/prefs', { routes: { spread: ['nemotron-super'], deep: OLD.routes.deep } })
     const r = await v.draw('오늘 하루 어떨까?'); expect(asks.map(a => a.p)).toEqual(['openrouter', 'nvidia', 'gemini'])
     asks.length = 0
     await v.ok('POST', `/readings/${r.id}/interpret`, { detail: 'deep' }); expect(asks.map(a => a.p)).toEqual(['gemini'])    // 방금 가득 찬 두 곳은 다시 두드리지 않는다

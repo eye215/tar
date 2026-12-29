@@ -103,7 +103,7 @@ async function interpret(c: C, id: string, o: { style?: Settings['style']; detai
     if (res && !res.value) throw new ApiError(503, 'ai_failed', res.reason, true)
     if (!(await mine())) throw new ApiError(409, 'superseded', '다른 풀이 요청으로 바뀌었어요', false)
     const result = zInterpretation.parse(res?.value ?? interpretLocal(input))
-    const notice = res || o.local || g.ok || g.reason === 'local' ? null : g.reason
+    const notice = res?.value && res.cut ? '글이 끝에서 끊겨 뒤쪽 몇 가지가 빠졌어요. 카드 풀이는 모두 있어요. 아래의 다시 해석을 누르면 새로 받을 수 있어요.' : res || o.local || g.ok || g.reason === 'local' ? null : g.reason
     // 새 칸이 아직 만들어지지 않은 짧은 순간에도 해석은 저장되게 한다
     const [extra] = await db.query(`select 1 as ok from information_schema.columns where table_name = 'interpretations' and column_name = 'task' and now() is not null`)
     return await db.tx(async q => {

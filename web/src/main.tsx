@@ -26,7 +26,7 @@ async function refresh() {
   const mine = document.querySelector<HTMLScriptElement>('script[src*="/assets/index-"]')?.src.split('/').pop()
   const html = await fetch('/', { cache: 'no-store' }).then(r => r.ok ? r.text() : '').catch(() => '')
   const now = /assets\/(index-[^"]+\.js)/.exec(html)?.[1]
-  if (mine && now && mine !== now && !Object.keys(sessionStorage).some(k => /^pending:/.test(k) || /^interp:/.test(k) && Date.now() - (kept.get<{ at: number }>(k)?.at ?? 0) < 150_000)) location.reload()
+  if (mine && now && mine !== now && !Object.keys(sessionStorage).some(k => /^pending:/.test(k) || /^interp:/.test(k) && Date.now() - (kept.get<{ at: number }>(k)?.at ?? 0) < 180_000)) location.reload()
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void refresh() })
 function App() {
