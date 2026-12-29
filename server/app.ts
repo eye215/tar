@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { isCard } from '../shared/cards.ts'
 import { commitDeck } from '../shared/commitment.ts'
 import { zDetail, zInterpretation, zOrientation, zOutcomeStatus, zQuestion, zSettings, zSpread, zStyle, type Conversation, type Reading, type SealedDeck, type Settings } from '../shared/schema.ts'
-import { aiAdmin, chatWithAi, gate, interpretWithAi, pickable, planWithAi, qualityTest, savePrefs, taskOf, testModel, zPrefs, type AiEnv } from './ai.ts'
+import { aiAdmin, chatWithAi, meaningsFor, gate, interpretWithAi, pickable, planWithAi, qualityTest, savePrefs, taskOf, testModel, zPrefs, type AiEnv } from './ai.ts'
 import { family, lineage, syncCatalog, getState, setState } from './catalog.ts'
 import { readSession, signSession, type Authenticate } from './auth.ts'
 import { exportBackup, restoreBackup } from './backup.ts'
@@ -169,7 +169,7 @@ async function planTurn(c: C, a: { question: string; conversationId?: string | n
     }
     const ds = await digests(db, owner, set.slice(-6))
     if (useAi) {
-      const c = await chatWithAi(aiBase, { task: plan.action, question, readings: ds, history }, latest?.interpretations.findLast(i => i.source === 'ai') ? family(latest.interpretations.findLast(i => i.source === 'ai')!.model) : undefined)
+      const c = await chatWithAi(aiBase, { task: plan.action, question, readings: ds, meanings: latest ? meaningsFor(confirmed(latest), `${question} ${'opening' in history ? history.opening : ''}`) : [], history }, latest?.interpretations.findLast(i => i.source === 'ai') ? family(latest.interpretations.findLast(i => i.source === 'ai')!.model) : undefined)
       if (!c.value) throw new ApiError(503, 'ai_failed', c.reason, true)
       reply = c.value.message
     } else reply = plan.action === 'compare' ? compareLocal(ds) : chatLocal(question, done.length > 0)

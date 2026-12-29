@@ -425,6 +425,12 @@ describe('외부 AI', () => {
     const h = asks[0]!.data.history; expect(h.opening).toBe('썸 타는 사람이 저를 어떻게 볼까요?'); expect(said.summary.startsWith(h.readings.at(-1).answer.summary.replace(/…$/, ''))).toBe(true); expect(h.readings.at(-1).answer.cards.length).toBe(r.cards.length)
     asks.length = 0; await v.ok('POST', `/readings/${r.id}/interpret`, { focus: '더 자세히' }); expect(asks.at(-1)!.data.history.readings.length).toBe(1); expect(Object.keys(Object.values(asks.at(-1)!.data.cards[0].elements as object)[0])).toEqual(['연애', '관계·마음'])
   })
+  it('카드를 새로 뽑지 않고 대화로 답할 때도 상징 자료가 함께 간다', async () => {
+    const { v, asks } = await setup({ gemini: 'G' }, a => a.plan && a.data.canReuse ? { action: 'chat', reason: '이어서 이야기해요', spread: null, clarification: null } : good(a))
+    const r = await v.draw('썸 타는 사람이 저를 어떻게 볼까요?'); await v.ok('POST', `/readings/${r.id}/interpret`, {}); asks.length = 0
+    expect((await v.ok('POST', '/plan', { question: '그럼 언제쯤이야?', conversationId: r.conversation_id })).action).toBe('chat')
+    const m = asks.at(-1)!.data.meanings; expect(m.length).toBe(r.cards.length); expect(m[0].orientation).toBe(r.cards[0].orientation); expect(Object.keys(Object.values(m[0].elements as object)[0])).toEqual(['연애', '관계·마음'])
+  })
   it('중단하거나 새 풀이를 시작하면 앞서 쓰던 풀이는 저장하지 않는다', async () => {
     let release!: () => void; const gate = new Promise<void>(f => { release = f })
     const { v } = await setup({ gemini: 'G' }, async a => { if (!a.plan) await gate; return good(a) })
