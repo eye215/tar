@@ -3,6 +3,7 @@ import { commitDeck } from '../shared/commitment.ts'
 import tarot from '../seed/tarot.json' with { type: 'json' }
 import { CARDS } from '../shared/cards.ts'
 import { SYMBOLS } from '../shared/symbols.ts'
+import { TOPICS, topicsOf } from '../shared/topics.ts'
 import { readAiEnv, type AiEnv } from '../server/ai.ts'
 import { signSession } from '../server/auth.ts'
 import { checksum } from '../server/backup.ts'
@@ -23,6 +24,9 @@ it('DB의 카드 78장이 seed와 같다', async () => {
 it('78장 모두 그림 속 상징과 뜻이 있다', () => {
   expect(Object.keys(SYMBOLS).sort()).toEqual(tarot.cards.map(c => c.id).sort())
   for (const c of CARDS) { expect(c.symbol).toBe(SYMBOLS[c.id]); expect(c.symbol).toMatch(/^[^()]+\([^()]+\)(, [^()]+\([^()]+\))+$/) }
+})
+it('78장 모두 열 분야의 풀이가 정·역방향으로 있다', () => {
+  for (const c of CARDS) for (const side of ['upright', 'reversed'] as const) { const t = topicsOf(c.id, side); expect(Object.keys(t)).toEqual([...TOPICS]); for (const v of Object.values(t)) expect(v?.trim(), c.id).toBeTruthy() }
 })
 describe('Q21 인증', () => {
   it('미인증 401, 다른 사용자 403, 변조 쿠키 401', async () => {
